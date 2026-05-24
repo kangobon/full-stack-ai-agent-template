@@ -7,7 +7,6 @@ Dependency injection factories for services, repositories, and authentication.
 from typing import Annotated
 
 from fastapi import Depends
-from fastapi import Header
 from fastapi.security import OAuth2PasswordBearer
 
 from app.core.config import settings
@@ -74,15 +73,6 @@ def get_conversation_share_service(db: DBSession) -> ConversationShareService:
 
 
 ConversationShareSvc = Annotated[ConversationShareService, Depends(get_conversation_share_service)]
-from app.services.channel_bot import ChannelBotService
-
-
-def get_channel_bot_service(db: DBSession) -> ChannelBotService:
-    """Create ChannelBotService instance with database session."""
-    return ChannelBotService(db)
-
-
-ChannelBotSvc = Annotated[ChannelBotService, Depends(get_channel_bot_service)]
 
 # Message rating service
 from app.services.message_rating import MessageRatingService
@@ -126,15 +116,6 @@ def get_rag_status_service() -> RAGStatusService:
 
 
 RAGStatusSvc = Annotated[RAGStatusService, Depends(get_rag_status_service)]
-from app.services.knowledge_base import KnowledgeBaseService
-
-
-def get_knowledge_base_service(db: DBSession) -> KnowledgeBaseService:
-    """Create KnowledgeBaseService instance with database session."""
-    return KnowledgeBaseService(db)
-
-
-KnowledgeBaseSvc = Annotated[KnowledgeBaseService, Depends(get_knowledge_base_service)]
 from app.services.file_upload import FileUploadService
 
 
@@ -144,38 +125,6 @@ def get_file_upload_service(db: DBSession) -> FileUploadService:
 
 
 FileUploadSvc = Annotated[FileUploadService, Depends(get_file_upload_service)]
-from app.services.organization import OrganizationService
-from app.services.member import MemberService
-from app.services.invitation import InvitationService
-
-
-def get_organization_service(db: DBSession) -> OrganizationService:
-    """Create OrganizationService instance with database session."""
-    return OrganizationService(db)
-
-
-def get_member_service(db: DBSession) -> MemberService:
-    """Create MemberService instance with database session."""
-    return MemberService(db)
-
-
-def get_invitation_service(db: DBSession) -> InvitationService:
-    """Create InvitationService instance with database session."""
-    return InvitationService(db)
-
-
-OrganizationSvc = Annotated[OrganizationService, Depends(get_organization_service)]
-MemberSvc = Annotated[MemberService, Depends(get_member_service)]
-InvitationSvc = Annotated[InvitationService, Depends(get_invitation_service)]
-from app.services.billing import BillingService
-
-
-def get_billing_service(db: DBSession) -> BillingService:
-    """Create BillingService instance with database session."""
-    return BillingService(db)
-
-
-BillingSvc = Annotated[BillingService, Depends(get_billing_service)]
 # === Authentication Dependencies ===
 
 from app.core.exceptions import AuthenticationError, AuthorizationError
@@ -273,84 +222,6 @@ async def get_current_active_superuser(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 CurrentSuperuser = Annotated[User, Depends(get_current_active_superuser)]
 CurrentAdmin = Annotated[User, Depends(RoleChecker(UserRole.ADMIN))]
-from uuid import UUID
-
-from app.core.exceptions import NotFoundError
-from app.db.models.organization import Organization, OrgRole
-
-
-async def get_active_organization(
-    user: CurrentUser,
-    db: DBSession,
-    x_organization_id: UUID | None = Header(None),
-) -> Organization:
-    """Resolve the active Organization for the current request.
-
-    Reads ``X-Organization-Id`` header. Falls back to the user's Personal Org
-    when the header is absent. Raises 404 if the user is not a member.
-    """
-    from app.repositories import member_repo, organization_repo
-
-    if x_organization_id is None:
-        org = await organization_repo.get_personal_for_user(db, user.id)
-        if not org:
-            raise NotFoundError(message="Personal organization not found — please re-register")
-        return org
-
-    membership = await member_repo.get(db, organization_id=x_organization_id, user_id=user.id)
-    if not membership:
-        raise NotFoundError(
-            message="Organization not found or access denied",
-            details={"org_id": str(x_organization_id)},
-        )
-    org = await organization_repo.get_by_id(db, x_organization_id)
-    if not org:
-        raise NotFoundError(
-            message="Organization not found", details={"org_id": str(x_organization_id)}
-        )
-    return org
-
-
-ActiveOrg = Annotated[Organization, Depends(get_active_organization)]
-
-
-# === RBAC helpers for org-level role checks ===
-# Module-level alias so tests can patch via `app.api.deps._member_repo`.
-# RequireOrgRole methods reference this alias instead of importing the repo
-# inline; routes using member_repo continue to import via the canonical path.
-from app.repositories import member_repo as _member_repo
-
-
-class RequireOrgRole:
-    """Dependency that verifies the requester has one of the allowed roles in the active org.
-
-    Usage::
-
-        @router.delete("/{org_id}")
-        async def delete(org: RequireOwner, ...) -> None: ...
-    """
-
-    def __init__(self, *allowed_roles: str) -> None:
-        self.allowed_roles = set(allowed_roles)
-
-    async def __call__(self, org: ActiveOrg, user: CurrentUser, db: DBSession) -> Organization:
-        membership = await _member_repo.get(db, organization_id=org.id, user_id=user.id)
-        if not membership or membership.role not in self.allowed_roles:
-            raise AuthorizationError(
-                message="Insufficient organization role",
-                details={"required": list(self.allowed_roles), "org_id": str(org.id)},
-            )
-        return org
-
-
-RequireOwner = Annotated[Organization, Depends(RequireOrgRole(OrgRole.OWNER.value))]
-RequireAdminPlus = Annotated[
-    Organization, Depends(RequireOrgRole(OrgRole.OWNER.value, OrgRole.ADMIN.value))
-]
-RequireMemberPlus = Annotated[
-    Organization,
-    Depends(RequireOrgRole(OrgRole.OWNER.value, OrgRole.ADMIN.value, OrgRole.MEMBER.value)),
-]
 
 
 # is_app_admin is a global flag on the User model — independent of team
@@ -489,7 +360,7 @@ from app.services.rag.documents import DocumentProcessor
 from fastapi import Request
 from app.core.config import settings
 from app.services.rag.retrieval import RetrievalService
-from app.services.rag.vectorstore import MilvusVectorStore
+from app.services.rag.vectorstore import PgVectorStore
 
 
 def get_embedding_service(request: Request) -> EmbeddingService:
@@ -509,7 +380,7 @@ def get_vectorstore(request: Request, embedder: EmbeddingSvc) -> BaseVectorStore
     """Get vector store client from lifespan state or create new."""
     if request and hasattr(request.state, "vector_store"):
         return request.state.vector_store  # type: ignore[no-any-return]
-    return MilvusVectorStore(settings=settings.rag, embedding_service=embedder)
+    return PgVectorStore(settings=settings.rag, embedding_service=embedder)
 
 
 VectorStoreSvc = Annotated[BaseVectorStore, Depends(get_vectorstore)]

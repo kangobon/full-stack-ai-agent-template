@@ -5,13 +5,10 @@ creation. Moves parsing helpers and file classification out of the route layer.
 """
 
 import logging
-import os
-import tempfile
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.db.models.chat_file import ChatFile
 from app.services.file_storage import (
     ALLOWED_MIME_TYPES,
@@ -62,7 +59,7 @@ class FileUploadService:
         if file_type == "text":
             return self._parse_text_content(data, mime_type)
         elif file_type == "pdf":
-            return await self._parse_pdf_content(data)
+            return self._parse_pdf_content(data)
         elif file_type == "docx":
             return self._parse_docx_content(data)
         return None
@@ -76,88 +73,34 @@ class FileUploadService:
             return None
 
     @staticmethod
-    def _parse_pdf_pymupdf(data: bytes) -> str | None:
+    def _parse_pdf_content(data: bytes) -> str | None:
         """Extract text from PDF using PyMuPDF."""
         try:
             import pymupdf
 
-            doc: Any = pymupdf.open(stream=data, filetype="pdf")  # type: ignore[no-untyped-call]
-            text_parts = []
+            doc: Any = pymupdf.open(stream=data, filetype="pdf")  # type: ignore[no-untyped-call,unused-ignore]
+            texts = []
             for page in doc:
-                text = page.get_text("text")
-                if text.strip():
-                    text_parts.append(text.strip())
+                blocks = page.get_text("blocks")
+                for b in blocks:
+                    if b[6] == 0:
+                        text = b[4].strip()
+                        if text:
+                            texts.append(text)
+                try:
+                    tables = page.find_tables()
+                    if tables and tables.tables:
+                        for table in tables.tables:
+                            df = table.to_pandas()
+                            if not df.empty:
+                                texts.append(df.to_markdown(index=False))
+                except Exception:
+                    pass
             doc.close()
-            return "\n\n".join(text_parts) if text_parts else None
+            return "\n\n".join(texts) if texts else None
         except Exception as e:
-            logger.warning(f"PyMuPDF PDF parsing failed: {e}")
+            logger.warning(f"PDF parsing failed: {e}")
             return None
-
-    async def _parse_pdf_llamaparse(self, data: bytes) -> str | None:
-        """Extract text from PDF using LlamaParse."""
-        try:
-            from llama_cloud import AsyncLlamaCloud
-
-            if not settings.LLAMAPARSE_API_KEY:
-                logger.warning("LLAMAPARSE_API_KEY not set, falling back to PyMuPDF")
-                return self._parse_pdf_pymupdf(data)
-            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
-                f.write(data)
-                temp_path = f.name
-            try:
-                client = AsyncLlamaCloud(api_key=settings.LLAMAPARSE_API_KEY)
-                with open(temp_path, "rb") as pdf_file:
-                    result = await client.parsing.upload_and_parse(
-                        file=pdf_file,
-                        tier=settings.LLAMAPARSE_TIER,
-                    )
-                return "\n\n".join(p.markdown for p in result.pages) if result.pages else None
-            finally:
-                os.unlink(temp_path)
-        except Exception as e:
-            logger.warning(f"LlamaParse PDF parsing failed: {e}")
-            return self._parse_pdf_pymupdf(data)
-
-    async def _parse_pdf_liteparse(self, data: bytes) -> str | None:
-        """Extract text from PDF using LiteParse.
-
-        Falls back to PyMuPDF on any failure so chat uploads stay best-effort.
-        """
-        try:
-            from liteparse import LiteParse
-
-            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
-                f.write(data)
-                temp_path = f.name
-            try:
-                parser = LiteParse()
-                ocr_url = getattr(settings, "LITEPARSE_OCR_SERVER_URL", "") or None
-                ocr_lang = getattr(settings, "LITEPARSE_OCR_LANGUAGE", "en")
-                timeout_s = float(getattr(settings, "LITEPARSE_TIMEOUT_SECONDS", 600.0))
-                result = await parser.parse_async(
-                    temp_path,
-                    ocr_enabled=getattr(settings, "RAG_ENABLE_OCR", False),
-                    ocr_server_url=ocr_url,
-                    ocr_language=ocr_lang,
-                    timeout=timeout_s,
-                )
-                text = "\n\n".join(p.text for p in result.pages if p.text.strip())
-                return text if text.strip() else None
-            finally:
-                os.unlink(temp_path)
-        except Exception as e:
-            logger.warning(f"LiteParse PDF parsing failed: {e}")
-            return self._parse_pdf_pymupdf(data)
-
-    async def _parse_pdf_content(self, data: bytes) -> str | None:
-        """Parse PDF using the parser selected by CHAT_PDF_PARSER env var."""
-
-        parser = getattr(settings, "CHAT_PDF_PARSER", "pymupdf")
-        if parser == "llamaparse":
-            return await self._parse_pdf_llamaparse(data)
-        elif parser == "liteparse":
-            return await self._parse_pdf_liteparse(data)
-        return self._parse_pdf_pymupdf(data)
 
     @staticmethod
     def _parse_docx_content(data: bytes) -> str | None:

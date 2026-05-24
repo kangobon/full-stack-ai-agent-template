@@ -8,13 +8,7 @@ from docx import Document as DOCXDocument
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.services.rag.config import DocumentExtensions, RAGSettings
-from app.services.rag.models import (
-    Document,
-    DocumentImage,
-    DocumentMetadata,
-    DocumentPage,
-    DocumentPageChunk,
-)
+from app.services.rag.models import Document, DocumentMetadata, DocumentPage, DocumentPageChunk
 
 logger = logging.getLogger(__name__)
 
@@ -159,21 +153,21 @@ class PyMuPDFParser(BaseDocumentParser):
 
     Features:
     - Text extraction with layout preservation (blocks)
-    - Table detection -> markdown tables
+    - Table detection → markdown tables
     - Header/footer detection and removal
     - OCR fallback for scanned pages (optional, requires tesseract)
     - Image extraction for LLM-based description
     - Document metadata (author, title, TOC)
     """
 
-    MIN_TEXT_LENGTH = 50  # below this -> likely a scan, try OCR
+    MIN_TEXT_LENGTH = 50  # below this → likely a scan, try OCR
 
     def __init__(self, enable_ocr: bool = False, image_describer: Any = None):
         self.enable_ocr = enable_ocr
         self._image_describer = image_describer
 
     def _detect_repeated_content(self, doc: Any) -> set[str]:
-        """Detect headers/footers -- text appearing on >70% of pages."""
+        """Detect headers/footers — text appearing on >70% of pages."""
         if len(doc) < 3:
             return set()
         text_counts: dict[str, int] = {}
@@ -235,27 +229,6 @@ class PyMuPDFParser(BaseDocumentParser):
             logger.warning(f"LLM OCR failed for page {page.number + 1}: {e}")
             return ""
 
-    def _extract_images(self, doc: Any, page: Any) -> list["DocumentImage"]:
-        """Extract images from page for LLM description."""
-        images = []
-        for img_info in page.get_images(full=True):
-            xref = img_info[0]
-            try:
-                base = doc.extract_image(xref)
-                if base and base["image"] and len(base["image"]) > 1000:
-                    ext = base.get("ext", "png")
-                    mime_map = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg"}
-                    images.append(
-                        DocumentImage(
-                            page_num=page.number + 1,
-                            image_bytes=base["image"],
-                            mime_type=mime_map.get(ext, f"image/{ext}"),
-                        )
-                    )
-            except Exception:
-                pass
-        return images
-
     def _parse_pdf_file(self, filepath: Path) -> Document:
         """Parse PDF with smart extraction pipeline."""
         doc: Any = pymupdf.open(filepath)  # type: ignore[no-untyped-call]
@@ -272,7 +245,7 @@ class PyMuPDFParser(BaseDocumentParser):
             # 1. Text with layout (skip image blocks, filter headers/footers)
             text = self._extract_text(page, repeated)
 
-            # 2. Tables -> markdown
+            # 2. Tables → markdown
             tables_md = self._extract_tables(page)
             if tables_md:
                 text = text + "\n\n" + tables_md if text.strip() else tables_md
@@ -283,14 +256,11 @@ class PyMuPDFParser(BaseDocumentParser):
                 if len(ocr_text.strip()) > len(text.strip()):
                     text = ocr_text
                     logger.info(f"OCR fallback used for page {page.number + 1}")
-            # 4. Images
-            images = self._extract_images(doc, page)
 
             pages.append(
                 DocumentPage(
                     page_num=page.number + 1,
                     content=text,
-                    images=images,
                 )
             )
 
@@ -319,177 +289,6 @@ class PyMuPDFParser(BaseDocumentParser):
         raise ValueError(f"Unsupported: {filepath.suffix}")
 
 
-class LlamaParseParser(BaseDocumentParser):
-    """Advanced document parser using LlamaParse cloud API.
-
-    Provides AI-powered document parsing with support for 130+ formats
-    including PDF, DOCX, PPTX, XLSX, images (OCR), and more.
-    Returns markdown-formatted content.
-    """
-
-    # LlamaParse supports these beyond our default allowed list
-    EXTRA_SUPPORTED = {
-        ".pptx",
-        ".xlsx",
-        ".xls",
-        ".csv",
-        ".rtf",
-        ".epub",
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".html",
-        ".htm",
-    }
-
-    def __init__(self, api_key: str, tier: str = "agentic"):
-        """Initialize the LlamaParse parser.
-
-        Args:
-            api_key: LlamaCloud API key for authentication.
-            tier: Parsing tier (fast, cost_effective, agentic, agentic_plus).
-        """
-        from llama_cloud import AsyncLlamaCloud
-
-        self.parser = AsyncLlamaCloud(api_key=api_key)
-        self.tier = tier
-        # Extend allowed extensions with LlamaParse-supported formats
-        self.allowed = [ext.value for ext in DocumentExtensions] + list(self.EXTRA_SUPPORTED)
-
-    async def parse(self, filepath: Path) -> Document:
-        """Parse a document using LlamaParse.
-
-        Supports PDF, DOCX, PPTX, XLSX, images, and many more formats.
-        See https://developers.llamaindex.ai/python/cloud/llamaparse/supported_document_types/
-
-        Args:
-            filepath: Path to the file to parse.
-
-        Returns:
-            Document object with parsed markdown content.
-
-        Raises:
-            ValueError: If the file extension is not supported.
-        """
-        if not self.is_extension_allowed(filepath):
-            raise ValueError(f"Extension {filepath.suffix} not supported by LlamaParse")
-
-        file_obj = await self.parser.files.create(file=filepath, purpose="parse")
-        result = await self.parser.parsing.parse(
-            file_id=file_obj.id,
-            tier=self.tier,
-            version="latest",
-            expand=["text", "markdown"],
-        )
-        pages = []
-        for page in result.markdown.pages:
-            pages.append(DocumentPage(page_num=page.page_number, content=page.markdown))
-
-        return Document(pages=pages, metadata=self.get_document_metadata(filepath))
-
-
-class LiteParseParser(BaseDocumentParser):
-    """Document parser using LiteParse -- fast, local, AI-native parsing.
-
-    Uses LiteParse (from LlamaIndex) for layout-aware text extraction.
-    Preserves spatial relationships (tables as ASCII grids) instead of
-    converting to markdown. Built-in OCR via Tesseract.js for scanned pages,
-    or pluggable HTTP OCR servers (EasyOCR / PaddleOCR / your own).
-
-    Production note: pre-install the Node.js CLI in your Docker image
-    (`RUN npm install -g @llamaindex/liteparse`). The Python wrapper will
-    auto-install on first parse otherwise -- 30-60 s of cold-start latency
-    blocking the request.
-
-    Requires: pip install liteparse && npm i -g @llamaindex/liteparse
-    """
-
-    def __init__(
-        self,
-        *,
-        enable_ocr: bool = True,
-        ocr_server_url: str | None = None,
-        ocr_language: str = "en",
-        timeout_seconds: float = 600.0,
-    ) -> None:
-        from liteparse import LiteParse
-
-        self.parser = LiteParse()
-        self.enable_ocr = enable_ocr
-        self.ocr_server_url = ocr_server_url
-        self.ocr_language = ocr_language
-        self.timeout_seconds = timeout_seconds
-
-    async def parse(self, filepath: Path) -> Document:
-        """Parse a document using LiteParse.
-
-        Catches LiteParse exceptions and re-raises as RuntimeError so callers
-        can surface them as a structured ingestion failure instead of an
-        opaque subprocess error.
-        """
-        import asyncio
-
-        from liteparse.types import ParseError  # type: ignore[import-not-found]
-
-        try:
-            # LiteParse Python wrapper is synchronous -- run in thread
-            result = await asyncio.to_thread(
-                self.parser.parse,
-                str(filepath),
-                ocr_enabled=self.enable_ocr,
-                ocr_server_url=self.ocr_server_url,
-                ocr_language=self.ocr_language,
-                timeout=self.timeout_seconds,
-            )
-        except FileNotFoundError as e:
-            raise RuntimeError(f"LiteParse: file not found: {filepath}") from e
-        except TimeoutError as e:
-            raise RuntimeError(
-                f"LiteParse: parse timed out after {self.timeout_seconds}s for {filepath.name}"
-            ) from e
-        except ParseError as e:
-            raise RuntimeError(f"LiteParse: parse failed for {filepath.name}: {e}") from e
-
-        pages: list[DocumentPage] = [
-            DocumentPage(page_num=page.pageNum, content=page.text)
-            for page in result.pages
-            if page.text.strip()
-        ]
-        return Document(
-            pages=pages,
-            metadata=self.get_document_metadata(filepath),
-        )
-
-
-class PdfParserFactory:
-    """Factory for runtime PDF parser selection via PDF_PARSER env var."""
-
-    @staticmethod
-    def create(
-        parser_name: str, settings: RAGSettings | None = None, image_describer: Any = None
-    ) -> BaseDocumentParser:
-        if parser_name == "llamaparse":
-            if not settings or not settings.pdf_parser.api_key:
-                raise ValueError("LlamaParse requires LLAMAPARSE_API_KEY to be set")
-            return LlamaParseParser(
-                api_key=settings.pdf_parser.api_key,
-                tier=settings.pdf_parser.tier,
-            )
-        elif parser_name == "liteparse":
-            pdf = settings.pdf_parser if settings else None
-            return LiteParseParser(
-                enable_ocr=settings.enable_ocr if settings else True,
-                ocr_server_url=getattr(pdf, "liteparse_ocr_server_url", None),
-                ocr_language=getattr(pdf, "liteparse_ocr_language", "en"),
-                timeout_seconds=getattr(pdf, "liteparse_timeout_seconds", 600.0),
-            )
-        else:
-            return PyMuPDFParser(
-                enable_ocr=settings.enable_ocr if settings else False,
-                image_describer=image_describer,
-            )
-
-
 class DocumentProcessor:
     """Orchestrates parsing and chunking of files into Document objects.
 
@@ -500,7 +299,7 @@ class DocumentProcessor:
     Supported file types:
     - TXT, MD: TextDocumentParser (Python native)
     - DOCX: DocxDocumentParser (Python native)
-    - PDF: PdfParserFactory selects PyMuPDF, LlamaParse, or LiteParse at runtime
+    - PDF: PyMuPDFParser (local, tables, OCR fallback)
     """
 
     def __init__(self, settings: RAGSettings):
@@ -515,14 +314,7 @@ class DocumentProcessor:
         # Always use Python native parser for plain text
         self.text_parser = TextDocumentParser()
         self.docx_parser = DocxDocumentParser()
-        self.image_describer = (
-            self._init_image_describer(settings) if settings.enable_image_description else None
-        )
-        self.pdf_parser = PdfParserFactory.create(
-            parser_name=settings.pdf_parser.method,
-            settings=settings,
-            image_describer=self.image_describer,
-        )
+        self.pdf_parser = PyMuPDFParser(enable_ocr=False)
 
     @staticmethod
     def _create_splitter(settings: RAGSettings) -> Any:
@@ -561,33 +353,6 @@ class DocumentProcessor:
             is_separator_regex=False,
         )
 
-    @staticmethod
-    def _init_image_describer(settings: RAGSettings) -> Any:
-        """Initialize the image describer using the configured AI framework."""
-        from app.core.config import settings as app_settings
-
-        model_name = (
-            getattr(app_settings, "RAG_IMAGE_DESCRIPTION_MODEL", None) or app_settings.AI_MODEL
-        )
-        from app.services.rag.image_describer import PydanticAIImageDescriber
-
-        return PydanticAIImageDescriber(model_name=model_name)
-
-    async def _describe_images(self, document: Document) -> None:
-        """Generate text descriptions for all images in document pages."""
-        for page in document.pages:
-            if not page.images:
-                continue
-            for image in page.images:
-                image.description = await self.image_describer.describe(
-                    image.image_bytes, image.mime_type
-                )
-            img_descriptions = [
-                f"[Image: {img.description}]" for img in page.images if img.description
-            ]
-            if img_descriptions:
-                page.content = f"{page.content}\n\n{chr(10).join(img_descriptions)}"
-
     async def process_file(self, filepath: Path) -> Document:
         """Main entry point: filepath -> Document with chunks.
 
@@ -609,8 +374,6 @@ class DocumentProcessor:
             document = await self.pdf_parser.parse(filepath)
         else:
             raise ValueError(f"Unsupported file type: {filepath.suffix}")
-        # Describe images using LLM vision before chunking
-        await self._describe_images(document)
 
         pages = document.pages
 

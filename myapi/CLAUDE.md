@@ -5,7 +5,7 @@
 **myapi** - FastAPI application generated with [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template).
 
 **Stack:** FastAPI + Pydantic v2, PostgreSQL (async via asyncpg)
-, JWT + API Key auth, Redis, PydanticAI, RAG (milvus), Celery, Next.js 15 (i18n)
+, JWT + API Key auth, Redis, PydanticAI, RAG (pgvector), Celery, Next.js 15 (i18n)
 
 ## Commands
 
@@ -35,7 +35,6 @@ docker compose up -d
 uv run myapi rag-collections
 uv run myapi rag-ingest /path/to/file.pdf --collection docs
 uv run myapi rag-search "query" --collection docs
-uv run myapi rag-sync-s3 --collection docs
 
 # Sync Sources
 uv run myapi cmd rag-sources
@@ -65,9 +64,7 @@ backend/app/
 ├── repositories/         # Data access functions — db.flush(), never commit
 ├── services/             # Business logic — flat *.py for thin domains, subpackage for thick
 │   ├── user.py           #   thin: just a class with db + repo calls
-│   ├── billing/          #   thick: facade + sub-services + Stripe client + handlers
 │   ├── rag/              #   thick: ingestion + vectorstore + embeddings + connectors
-│   ├── channels/         #   thick: Slack/Telegram adapters + router
 │   └── email/            #   thick: providers + templates
 ├── agents/               # AI agent wrappers + tools
 ├── worker/               # Background tasks (Celery/Taskiq/ARQ + in-process)

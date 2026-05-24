@@ -2,7 +2,7 @@
 
 Revision ID: 0004_5_core_tables
 Revises: 0004_audit_log
-Create Date: 2026-05-24T12:43:33.240630+00:00
+Create Date: 2026-05-24T14:09:28.829576+00:00
 
 Creates the core conversational, RAG, channel, and session tables that
 later migrations modify (0005, 0006, 0007, 0009). Splits feature-flagged
@@ -254,91 +254,8 @@ def upgrade() -> None:
     )
     op.create_index("ix_sync_logs_collection_name", "sync_logs", ["collection_name"])
 
-    op.create_table(
-        "channel_bots",
-        _id_col(),
-        sa.Column("platform", sa.String(20), nullable=False),
-        sa.Column("name", sa.String(255), nullable=False),
-        sa.Column("token_encrypted", sa.String(1000), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("webhook_mode", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("webhook_url", sa.String(500), nullable=True),
-        sa.Column("webhook_secret", sa.String(255), nullable=True),
-        sa.Column("access_policy", sa.JSON(), nullable=False),
-        sa.Column("ai_model_override", sa.String(255), nullable=True),
-        sa.Column("system_prompt_override", sa.Text(), nullable=True),
-        sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-    )
-    op.create_index("ix_channel_bots_platform", "channel_bots", ["platform"])
-
-    op.create_table(
-        "channel_identities",
-        _id_col(),
-        sa.Column("platform", sa.String(20), nullable=False),
-        sa.Column("platform_user_id", sa.String(100), nullable=False),
-        sa.Column("platform_username", sa.String(100), nullable=True),
-        sa.Column("platform_display_name", sa.String(255), nullable=True),
-        _user_fk(nullable=True, ondelete="SET NULL"),
-        sa.Column("link_code", sa.String(10), nullable=True),
-        sa.Column("link_code_expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint(
-            "platform", "platform_user_id", name="uq_channel_identity_platform_user"
-        ),
-    )
-    op.create_index("ix_channel_identities_platform", "channel_identities", ["platform"])
-    op.create_index(
-        "ix_channel_identities_platform_user_id", "channel_identities", ["platform_user_id"]
-    )
-    op.create_index("ix_channel_identities_user_id", "channel_identities", ["user_id"])
-
-    op.create_table(
-        "channel_sessions",
-        _id_col(),
-        sa.Column(
-            "bot_id", _UUID, sa.ForeignKey("channel_bots.id", ondelete="CASCADE"), nullable=False
-        ),
-        sa.Column(
-            "identity_id",
-            _UUID,
-            sa.ForeignKey("channel_identities.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column(
-            "conversation_id",
-            _UUID,
-            sa.ForeignKey("conversations.id", ondelete="SET NULL"),
-            nullable=True,
-        ),
-        sa.Column("platform_chat_id", sa.String(100), nullable=False),
-        sa.Column("chat_type", sa.String(20), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("last_message_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("bot_id", "platform_chat_id", name="uq_channel_session_bot_chat"),
-    )
-    op.create_index("ix_channel_sessions_bot_id", "channel_sessions", ["bot_id"])
-    op.create_index("ix_channel_sessions_identity_id", "channel_sessions", ["identity_id"])
-    op.create_index("ix_channel_sessions_conversation_id", "channel_sessions", ["conversation_id"])
-    op.create_index(
-        "ix_channel_sessions_platform_chat_id", "channel_sessions", ["platform_chat_id"]
-    )
-
 
 def downgrade() -> None:
-    op.drop_table("channel_sessions")
-    op.drop_table("channel_identities")
-    op.drop_table("channel_bots")
     op.drop_table("sync_logs")
     op.drop_table("sync_sources")
     op.drop_table("rag_documents")

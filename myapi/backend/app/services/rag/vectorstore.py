@@ -91,8 +91,6 @@ class BaseVectorStore(ABC):
         meta = {
             "page_num": chunk.page_num,
             "chunk_num": chunk.chunk_num,
-            "has_images": bool(getattr(chunk, "images", None)),
-            "image_count": len(getattr(chunk, "images", [])),
             **document.metadata.model_dump(),
         }
         return meta
@@ -135,108 +133,165 @@ class BaseVectorStore(ABC):
         ]
 
 
-from pymilvus import AsyncMilvusClient, DataType
+import json
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings as app_settings
 from app.services.rag.config import RAGSettings
 from app.services.rag.embeddings import EmbeddingService
 
 
-class MilvusVectorStore(BaseVectorStore):
-    """Milvus vector store implementation."""
+def _validate_collection_name(name: str) -> str:
+    """Validate collection name to prevent SQL injection."""
+    import re
+
+    if not re.match(r"^[a-zA-Z0-9_]+$", name):
+        raise ValueError(
+            f"Invalid collection name: {name}. Only alphanumeric and underscores allowed."
+        )
+    return name
+
+
+class PgVectorStore(BaseVectorStore):
+    """PostgreSQL + pgvector implementation.
+
+    Uses the existing PostgreSQL database with pgvector extension.
+    No additional Docker services needed.
+    """
 
     def __init__(self, settings: RAGSettings, embedding_service: EmbeddingService):
         self.settings = settings
         self.embedder = embedding_service
-        self.client = AsyncMilvusClient(
-            uri=app_settings.MILVUS_URI, token=app_settings.MILVUS_TOKEN
-        )
+        self.dim = settings.embeddings_config.dim
+        self.engine = create_async_engine(app_settings.DATABASE_URL, echo=False)
+        self.async_session = sessionmaker(self.engine, class_=AsyncSession, expire_on_commit=False)
+
+    def _table(self, name: str) -> str:
+        """Get validated table name for a collection."""
+        return f"rag_{_validate_collection_name(name)}"
 
     async def _ensure_collection(self, name: str) -> None:
-        if not await self.client.has_collection(name):
-            schema = self.client.create_schema(auto_id=False)
-            schema.add_field("id", DataType.VARCHAR, is_primary=True, max_length=100)
-            schema.add_field("parent_doc_id", DataType.VARCHAR, max_length=100)
-            schema.add_field("content", DataType.VARCHAR, max_length=65535)
-            schema.add_field(
-                "vector", DataType.FLOAT_VECTOR, dim=self.settings.embeddings_config.dim
+        """Create table for collection if not exists."""
+        table = self._table(name)
+        async with self.async_session() as session:
+            await session.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await session.execute(
+                text(f"""
+                CREATE TABLE IF NOT EXISTS {table} (
+                    id VARCHAR(100) PRIMARY KEY,
+                    parent_doc_id VARCHAR(100),
+                    content TEXT,
+                    embedding vector({self.dim}),
+                    metadata JSONB DEFAULT '{{}}'::jsonb
+                )
+            """)
             )
-            schema.add_field("metadata", DataType.JSON)
-            await self.client.create_collection(name, schema=schema, metric_type="COSINE")
-        indexes = await self.client.list_indexes(name)
-        if not indexes:
-            index_params = self.client.prepare_index_params()
-            index_params.add_index(
-                field_name="vector", index_type="AUTOINDEX", metric_type="COSINE"
+            await session.execute(
+                text(f"""
+                CREATE INDEX IF NOT EXISTS {table}_embedding_idx
+                ON {table} USING hnsw (embedding vector_cosine_ops)
+            """)
             )
-            await self.client.create_index(collection_name=name, index_params=index_params)
-        await self.client.load_collection(name)
+            await session.commit()
 
     async def insert_document(self, collection_name: str, document: Document) -> None:
+        table = self._table(collection_name)
         await self._ensure_collection(collection_name)
         if not document.chunked_pages:
             raise ValueError("Document has no chunked pages.")
         vectors = self.embedder.embed_document(document)
-        data = [
-            {
-                "id": chunk.chunk_id,
-                "parent_doc_id": chunk.parent_doc_id,
-                "content": chunk.chunk_content,
-                "vector": vectors[i],
-                "metadata": self._build_chunk_metadata(chunk, document),
-            }
-            for i, chunk in enumerate(document.chunked_pages)
-        ]
-        await self.client.insert(collection_name, data=data)
+        async with self.async_session() as session:
+            for i, chunk in enumerate(document.chunked_pages):
+                meta = self._build_chunk_metadata(chunk, document)
+                await session.execute(
+                    text(f"""
+                        INSERT INTO {table} (id, parent_doc_id, content, embedding, metadata)
+                        VALUES (:id, :parent_doc_id, :content, :embedding, :metadata)
+                        ON CONFLICT (id) DO UPDATE SET content = :content, embedding = :embedding, metadata = :metadata
+                    """),
+                    {
+                        "id": chunk.chunk_id,
+                        "parent_doc_id": chunk.parent_doc_id,
+                        "content": chunk.chunk_content,
+                        "embedding": str(vectors[i]),
+                        "metadata": json.dumps(meta),
+                    },
+                )
+            await session.commit()
 
     async def search(
         self, collection_name: str, query: str, limit: int = 4, filter: str = ""
     ) -> list[SearchResult]:
+        table = self._table(collection_name)
         query_vector = self.embedder.embed_query(query)
-        results = await self.client.search(
-            collection_name=collection_name,
-            data=[query_vector],
-            limit=limit,
-            filter=filter,
-            output_fields=["content", "parent_doc_id", "metadata"],
-        )
+        async with self.async_session() as session:
+            result = await session.execute(
+                text(f"""
+                    SELECT content, parent_doc_id, metadata,
+                           1 - (embedding <=> :query_vec) AS score
+                    FROM {table}
+                    ORDER BY embedding <=> :query_vec
+                    LIMIT :limit
+                """),
+                {"query_vec": str(query_vector), "limit": limit},
+            )
+            rows = result.fetchall()
         return [
             SearchResult(
-                content=hit["entity"]["content"],
-                score=hit["distance"],
-                metadata=hit["entity"]["metadata"],
-                parent_doc_id=hit["entity"]["parent_doc_id"],
+                content=row[0],
+                score=float(row[3]),
+                metadata=row[2] if isinstance(row[2], dict) else json.loads(row[2]),
+                parent_doc_id=row[1],
             )
-            for hit in results[0]
+            for row in rows
         ]
 
     async def get_collection_info(self, collection_name: str) -> CollectionInfo:
-        count = await self.client.get_collection_stats(collection_name)
-        return CollectionInfo(
-            name=collection_name,
-            total_vectors=count.get("row_count", 0),
-            dim=self.settings.embeddings_config.dim,
-        )
+        table = self._table(collection_name)
+        async with self.async_session() as session:
+            result = await session.execute(text(f"SELECT COUNT(*) FROM {table}"))
+            count = result.scalar() or 0
+        return CollectionInfo(name=collection_name, total_vectors=count, dim=self.dim)
 
     async def delete_collection(self, collection_name: str) -> None:
-        await self.client.drop_collection(collection_name)
+        table = self._table(collection_name)
+        async with self.async_session() as session:
+            await session.execute(text(f"DROP TABLE IF EXISTS {table}"))
+            await session.commit()
 
     async def delete_document(self, collection_name: str, document_id: str) -> None:
+        table = self._table(collection_name)
         sanitized = self._sanitize_id(document_id)
-        await self.client.delete(
-            collection_name=collection_name, filter=f'parent_doc_id == "{sanitized}"'
-        )
+        async with self.async_session() as session:
+            await session.execute(
+                text(f"DELETE FROM {table} WHERE parent_doc_id = :doc_id"),
+                {"doc_id": sanitized},
+            )
+            await session.commit()
 
     async def get_documents(self, collection_name: str) -> list[DocumentInfo]:
+        table = self._table(collection_name)
         await self._ensure_collection(collection_name)
-        results = await self.client.query(
-            collection_name=collection_name,
-            filter="",
-            output_fields=["parent_doc_id", "metadata"],
-            limit=10000,
-        )
+        async with self.async_session() as session:
+            result = await session.execute(text(f"SELECT parent_doc_id, metadata FROM {table}"))
+            rows = result.fetchall()
+        results = [
+            {
+                "parent_doc_id": row[0],
+                "metadata": row[1] if isinstance(row[1], dict) else json.loads(row[1]),
+            }
+            for row in rows
+        ]
         return self._group_documents(results)
 
     async def list_collections(self) -> list[str]:
-        result: list[str] = await self.client.list_collections()
-        return result
+        async with self.async_session() as session:
+            result = await session.execute(
+                text(
+                    "SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'rag_%' AND table_schema = 'public'"
+                )
+            )
+            return [row[0].replace("rag_", "") for row in result.fetchall()]

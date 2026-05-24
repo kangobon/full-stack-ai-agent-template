@@ -11,6 +11,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.capabilities import (
     ReinjectSystemPrompt,
     Thinking,
+    WebFetch,
     WebSearch,
 )
 from pydantic_ai.messages import (
@@ -50,8 +51,6 @@ class Deps:
 
     user_id: str | None = None
     user_name: str | None = None
-    # Resolved server-side from conversation.active_knowledge_base_ids — never from the LLM
-    kb_collection_names: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -86,6 +85,7 @@ class AssistantAgent:
         if self.thinking_effort:
             capabilities.append(Thinking(effort=self.thinking_effort))
         capabilities.append(WebSearch())
+        capabilities.append(WebFetch())
 
         # The unified ``Thinking()`` capability enables reasoning, but for the
         # OpenAI Responses API it sets only the effort — not the *summary*
@@ -135,11 +135,7 @@ class AssistantAgent:
                 Formatted string with search results including content and scores.
             """
             try:
-                return await search_knowledge_base(
-                    query=query,
-                    kb_collection_names=ctx.deps.kb_collection_names,
-                    top_k=top_k,
-                )
+                return await search_knowledge_base(query=query, top_k=top_k)
             except Exception as e:
                 raise ModelRetry("Knowledge base temporarily unavailable, please try again.") from e
 

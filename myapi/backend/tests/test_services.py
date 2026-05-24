@@ -102,12 +102,10 @@ class TestUserServicePostgresql:
 
         with (
             patch("app.services.user.user_repo") as mock_repo,
-            patch("app.services.user.OrganizationService") as mock_org_svc,
             patch("app.services.user.get_email_service") as mock_email,
         ):
             mock_repo.get_by_email = AsyncMock(return_value=None)
             mock_repo.create = AsyncMock(return_value=mock_user)
-            mock_org_svc.return_value.create_personal_org = AsyncMock()
             mock_email.return_value.send_welcome = AsyncMock()
 
             user_in = UserCreate(

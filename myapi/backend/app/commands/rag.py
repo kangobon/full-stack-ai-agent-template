@@ -24,7 +24,7 @@ from app.services.rag.documents import DocumentProcessor
 from app.services.rag.embeddings import EmbeddingService
 from app.services.rag.ingestion import IngestionService
 from app.services.rag.retrieval import RetrievalService
-from app.services.rag.vectorstore import BaseVectorStore, MilvusVectorStore
+from app.services.rag.vectorstore import BaseVectorStore, PgVectorStore
 
 
 def get_rag_services() -> tuple[
@@ -44,7 +44,7 @@ def get_rag_services() -> tuple[
     """
     settings = RAGSettings()
     embedder = EmbeddingService(settings=settings)
-    vector_store = MilvusVectorStore(settings=settings, embedding_service=embedder)
+    vector_store = PgVectorStore(settings=settings, embedding_service=embedder)
     processor = DocumentProcessor(settings=settings)
     retrieval = RetrievalService(vector_store=vector_store, settings=settings)
     ingestion = IngestionService(processor=processor, vector_store=vector_store)
@@ -456,31 +456,6 @@ async def stats_async(settings: RAGSettings, vector_store: BaseVectorStore) -> N
         click.echo(f"\nTotal vectors: {total_vectors:,}")
 
     click.echo()
-
-
-@command("rag-sync-s3")
-@click.option("--collection", "-c", default="documents", help="Target collection name")
-@click.option("--prefix", "-p", default="", help="S3 prefix (folder path)")
-@click.option("--bucket", "-b", default="", help="S3 bucket (empty = default from settings)")
-def rag_sync_s3(collection: str, prefix: str, bucket: str) -> None:
-    """Sync documents from S3/MinIO into a RAG collection."""
-    from app.services.rag.sources.s3 import S3Source
-
-    _, vector_store, processor, _, ingestion = get_rag_services()
-    source = S3Source(bucket=bucket)
-
-    async def _sync() -> None:
-        result = await source.sync(
-            collection_name=collection,
-            ingestion_service=ingestion,
-            path=prefix,
-        )
-        success(f"Synced {result.ingested}/{result.total_files} files from S3")
-        if result.failed:
-            for err in result.errors:
-                warning(f"  {err}")
-
-    asyncio.run(_sync())
 
 
 @command("rag-sources", help="List configured sync sources")

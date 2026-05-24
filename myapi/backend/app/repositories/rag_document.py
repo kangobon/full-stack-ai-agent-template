@@ -6,7 +6,7 @@ Contains database operations for RAGDocument entities.
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.rag_document import RAGDocument
@@ -20,35 +20,14 @@ async def get_by_id(db: AsyncSession, doc_id: UUID) -> RAGDocument | None:
 async def get_all(
     db: AsyncSession,
     collection_name: str | None = None,
-    organization_id: UUID | None = None,
 ) -> list[RAGDocument]:
     """Get all RAG documents, optionally filtered by collection."""
     query = select(RAGDocument)
     if collection_name:
         query = query.where(RAGDocument.collection_name == collection_name)
-    if organization_id is not None:
-        query = query.where(RAGDocument.organization_id == organization_id)
     query = query.order_by(RAGDocument.created_at.desc())
     result = await db.execute(query)
     return list(result.scalars().all())
-
-
-async def get_for_kb(
-    db: AsyncSession,
-    kb_id: UUID,
-    *,
-    skip: int = 0,
-    limit: int = 50,
-) -> tuple[list[RAGDocument], int]:
-    """Page through documents linked to a Knowledge Base. Returns (rows, total)."""
-    base = select(RAGDocument).where(RAGDocument.knowledge_base_id == kb_id)
-    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
-    rows = (
-        (await db.execute(base.order_by(RAGDocument.created_at.desc()).offset(skip).limit(limit)))
-        .scalars()
-        .all()
-    )
-    return list(rows), int(total)
 
 
 async def create(
@@ -60,8 +39,6 @@ async def create(
     filetype: str,
     storage_path: str,
     status: str = "processing",
-    organization_id: UUID | None = None,
-    knowledge_base_id: UUID | None = None,
 ) -> RAGDocument:
     """Create a new RAG document record."""
     doc = RAGDocument(
@@ -71,8 +48,6 @@ async def create(
         filetype=filetype,
         storage_path=storage_path,
         status=status,
-        organization_id=organization_id,
-        knowledge_base_id=knowledge_base_id,
     )
     db.add(doc)
     await db.flush()

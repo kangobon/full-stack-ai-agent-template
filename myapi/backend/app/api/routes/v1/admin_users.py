@@ -17,7 +17,6 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, status
 
 from app.api.deps import CurrentAdmin, DBSession, UserSvc
-from app.core.audit import record_audit
 from app.core.security import create_access_token
 from app.schemas.conversation_share import AdminUserList
 from app.schemas.user import UserRead, UserUpdate
@@ -56,15 +55,6 @@ async def update_user(
     service: UserSvc,
 ) -> Any:
     user = await service.update(user_id, user_in)
-    await record_audit(
-        db,
-        actor_user_id=admin.id,
-        action="admin.user.update",
-        target_type="user",
-        target_id=str(user_id),
-        details=user_in.model_dump(exclude_unset=True),
-        ip_address=request.client.host if request.client else None,
-    )
     return user
 
 
@@ -76,17 +66,8 @@ async def delete_user(
     db: DBSession,
     service: UserSvc,
 ) -> None:
-    target = await service.get_by_id(user_id)  # raises 404 if not found
+    await service.get_by_id(user_id)  # raises 404 if not found
     await service.delete(user_id)
-    await record_audit(
-        db,
-        actor_user_id=admin.id,
-        action="admin.user.delete",
-        target_type="user",
-        target_id=str(user_id),
-        details={"email": target.email},
-        ip_address=request.client.host if request.client else None,
-    )
 
 
 @router.post("/{user_id}/impersonate", response_model=dict)
@@ -102,15 +83,6 @@ async def impersonate_user(
     token = create_access_token(
         subject=str(target.id),
         expires_delta=timedelta(hours=1),
-    )
-    await record_audit(
-        db,
-        actor_user_id=admin.id,
-        action="admin.user.impersonate",
-        target_type="user",
-        target_id=str(target.id),
-        details={"target_email": target.email, "expires_in": 3600},
-        ip_address=request.client.host if request.client else None,
     )
     return {
         "access_token": token,

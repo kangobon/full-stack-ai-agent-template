@@ -18,7 +18,7 @@ from app.core.logfire_setup import instrument_app, setup_logfire
 from app.core.logging import setup_logging
 from app.core.middleware import RequestIDMiddleware
 from app.services.rag.embeddings import EmbeddingService
-from app.services.rag.vectorstore import BaseVectorStore, MilvusVectorStore
+from app.services.rag.vectorstore import BaseVectorStore, PgVectorStore
 
 
 class LifespanState(TypedDict, total=False):
@@ -42,6 +42,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState, None]:
     from app.core.logfire_setup import instrument_asyncpg
 
     instrument_asyncpg()
+    from app.core.logfire_setup import instrument_redis
+
+    instrument_redis()
+    from app.core.logfire_setup import instrument_httpx
+
+    instrument_httpx()
     from app.core.logfire_setup import instrument_pydantic_ai
 
     instrument_pydantic_ai()
@@ -59,56 +65,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState, None]:
         state["embedding_service"] = embedder
     except Exception as e:
         logger.error(f"Embedding service warmup failed: {e}. RAG will not be available.")
-    # Warmup Milvus and verify health
     if "embedding_service" in state:
         try:
-            vector_store = MilvusVectorStore(settings=settings.rag, embedding_service=embedder)
-            await vector_store.client.list_collections()
+            vector_store = PgVectorStore(settings=settings.rag, embedding_service=embedder)
             state["vector_store"] = vector_store
         except Exception as e:
-            logger.error(f"Milvus connection failed: {e}. Vector store will not be available.")
-
-    # === Telegram Channel Polling ===
-    from app.core.channel_crypto import decrypt_token
-    from app.services.channels import register_adapter
-    from app.services.channels.telegram import TelegramAdapter
-
-    _telegram_adapter = TelegramAdapter()
-    register_adapter(_telegram_adapter)
-    try:
-        from app.db.session import get_db_context
-
-        async with get_db_context() as _db:
-            from app.repositories.channel_bot import get_active_polling_bots
-
-            _polling_bots = await get_active_polling_bots(_db, "telegram")
-        for _bot in _polling_bots:
-            _token = decrypt_token(_bot.token_encrypted)
-            await _telegram_adapter.start_polling(str(_bot.id), _token)
-        logger.info("Telegram: polling started for %d bot(s)", len(_polling_bots))
-    except Exception as _exc:
-        logger.error("Telegram: failed to start polling: %s", _exc)
-
-    # === Slack Adapter (Socket Mode polling for dev, Events API for prod) ===
-    from app.core.channel_crypto import decrypt_token as _slack_decrypt
-    from app.services.channels import register_adapter as _slack_register
-    from app.services.channels.slack import SlackAdapter
-
-    _slack_adapter = SlackAdapter()
-    _slack_register(_slack_adapter)
-    try:
-        from app.db.session import get_db_context
-
-        async with get_db_context() as _slack_db:
-            from app.repositories.channel_bot import get_active_polling_bots
-
-            _slack_bots = await get_active_polling_bots(_slack_db, "slack")
-        for _sbot in _slack_bots:
-            _stoken = _slack_decrypt(_sbot.token_encrypted)
-            await _slack_adapter.start_polling(str(_sbot.id), _stoken)
-        logger.info("Slack: Socket Mode started for %d bot(s)", len(_slack_bots))
-    except Exception as _slack_exc:
-        logger.error("Slack: failed to start Socket Mode: %s", _slack_exc)
+            logger.error(f"pgvector connection failed: {e}. Vector store will not be available.")
     yield state
 
     # === Shutdown ===
@@ -119,13 +81,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState, None]:
     await close_db()
     try:
         if "vector_store" in state:
-            await state["vector_store"].client.close()  # type: ignore[attr-defined]
+            await state["vector_store"].engine.dispose()  # type: ignore[attr-defined]
     except Exception:
         pass
-    for _bid in list(_telegram_adapter._polling_tasks.keys()):
-        await _telegram_adapter.stop_polling(_bid)
-    for _sbid in list(_slack_adapter._socket_tasks.keys()):
-        await _slack_adapter.stop_polling(_sbid)
 
 
 # Environments where API docs should be visible
@@ -183,7 +141,7 @@ def create_app() -> FastAPI:
         title=settings.PROJECT_NAME,
         summary="FastAPI application with Logfire observability",
         description="""
-myapi
+My FastAPI project
 
 ## Features
 - **Authentication**: JWT-based authentication with refresh tokens
@@ -206,7 +164,7 @@ myapi
         redoc_url=redoc_url,
         openapi_tags=openapi_tags,
         contact={
-            "name": "your name",
+            "name": "Your Name",
             "email": "your@email.com",
         },
         license_info={

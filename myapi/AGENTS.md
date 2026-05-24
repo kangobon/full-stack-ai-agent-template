@@ -8,7 +8,7 @@ This file provides guidance for AI coding agents (Codex, Copilot, Cursor, Zed, O
 
 **Stack:** FastAPI + Pydantic v2, PostgreSQL
 , JWT + API Key auth, Redis
-, pydantic_ai (openai), RAG (milvus), Next.js 15 (i18n)
+, pydantic_ai (openai), RAG (pgvector), Next.js 15 (i18n)
 
 ## Commands
 

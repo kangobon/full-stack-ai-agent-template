@@ -36,24 +36,10 @@ def cleanup(days: int, dry_run: bool, force: bool) -> None:
     ):
         warning("Aborted.")
         return
-    from app.db.session import async_session_maker
 
     async def _cleanup() -> None:
         info(f"Cleaning up records older than {cutoff_date}...")
         total_deleted = 0
-        async with async_session_maker() as session:
-            from sqlalchemy import text
-
-            import app.repositories.usage_event as usage_repo
-
-            deleted = await usage_repo.delete_older_than(session, cutoff_date)
-            await session.commit()
-            total_deleted += deleted
-            info(f"  usage_event: {deleted} rows deleted")
-
-            await session.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_usage_daily"))
-            await session.commit()
-            info("  mv_usage_daily refreshed")
         success(f"Done. Total deleted: {total_deleted} rows.")
 
     asyncio.run(_cleanup())

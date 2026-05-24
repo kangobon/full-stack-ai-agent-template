@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, case, func, select
+from sqlalchemy import String, func, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -41,7 +41,6 @@ async def get_conversation_by_id(
 async def get_conversations_by_user(
     db: AsyncSession,
     user_id: UUID | None = None,
-    organization_id: UUID | None = None,
     *,
     skip: int = 0,
     limit: int = 50,
@@ -51,8 +50,6 @@ async def get_conversations_by_user(
     query = select(Conversation)
     if user_id:
         query = query.where(Conversation.user_id == user_id)
-    if organization_id is not None:
-        query = query.where(Conversation.organization_id == organization_id)
     if not include_archived:
         query = query.where(Conversation.is_archived == False)  # noqa: E712
     query = (
@@ -199,7 +196,6 @@ async def admin_list_with_users(
 async def count_conversations(
     db: AsyncSession,
     user_id: UUID | None = None,
-    organization_id: UUID | None = None,
     *,
     include_archived: bool = False,
 ) -> int:
@@ -207,8 +203,6 @@ async def count_conversations(
     query = select(func.count(Conversation.id))
     if user_id:
         query = query.where(Conversation.user_id == user_id)
-    if organization_id is not None:
-        query = query.where(Conversation.organization_id == organization_id)
     if not include_archived:
         query = query.where(Conversation.is_archived == False)  # noqa: E712
     result = await db.execute(query)
@@ -219,13 +213,11 @@ async def create_conversation(
     db: AsyncSession,
     *,
     user_id: UUID | None = None,
-    organization_id: UUID | None = None,
     title: str | None = None,
 ) -> Conversation:
     """Create a new conversation."""
     conversation = Conversation(
         user_id=user_id,
-        organization_id=organization_id,
         title=title,
     )
     db.add(conversation)
@@ -349,50 +341,6 @@ async def delete_message(db: AsyncSession, message_id: UUID) -> bool:
 
 
 # ToolCall Operations
-
-
-async def aggregate_tool_calls_for_org(
-    db: AsyncSession,
-    organization_id: UUID,
-    *,
-    since: datetime,
-    limit: int = 10,
-) -> list[dict[str, Any]]:
-    """Return per-tool aggregates for an org, ordered by call count desc.
-
-    Joins ``tool_calls → messages → conversations`` so the same org filter the
-    rest of the dashboard uses applies here. Excludes tool calls whose backing
-    conversation has no ``organization_id`` (orphans).
-    """
-    query = (
-        select(
-            ToolCall.tool_name.label("tool_name"),
-            func.count().label("total_calls"),
-            func.sum(case((ToolCall.status == "failed", 1), else_=0)).label("failed_calls"),
-            func.avg(ToolCall.duration_ms).label("avg_duration_ms"),
-            func.max(ToolCall.started_at).label("last_used_at"),
-        )
-        .join(Message, Message.id == ToolCall.message_id)
-        .join(Conversation, Conversation.id == Message.conversation_id)
-        .where(
-            Conversation.organization_id == organization_id,
-            ToolCall.started_at >= since,
-        )
-        .group_by(ToolCall.tool_name)
-        .order_by(func.count().desc())
-        .limit(limit)
-    )
-    result = await db.execute(query)
-    return [
-        {
-            "tool_name": row.tool_name,
-            "total_calls": int(row.total_calls or 0),
-            "failed_calls": int(row.failed_calls or 0),
-            "avg_duration_ms": int(row.avg_duration_ms) if row.avg_duration_ms else None,
-            "last_used_at": row.last_used_at,
-        }
-        for row in result.all()
-    ]
 
 
 async def get_tool_call_by_id(db: AsyncSession, tool_call_id: UUID) -> ToolCall | None:

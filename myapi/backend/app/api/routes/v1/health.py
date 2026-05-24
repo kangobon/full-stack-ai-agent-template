@@ -112,25 +112,12 @@ async def readiness_probe(
             "status": "unhealthy",
             "error": str(e),
         }
-    # Vector store — Milvus connectivity probe (TCP).
-    try:
-        import socket
-
-        start = datetime.now(UTC)
-        with socket.create_connection((settings.MILVUS_HOST, settings.MILVUS_PORT), timeout=2):
-            pass
-        latency_ms = (datetime.now(UTC) - start).total_seconds() * 1000
-        checks["vector_store"] = {
-            "status": "healthy",
-            "latency_ms": round(latency_ms, 2),
-            "type": "milvus",
-        }
-    except Exception as e:
-        checks["vector_store"] = {
-            "status": "unhealthy",
-            "error": str(e),
-            "type": "milvus",
-        }
+    # Vector store — generic configuration check.
+    checks["vector_store"] = {
+        "status": "unknown",
+        "detail": "configured but no probe implemented",
+        "type": "pgvector",
+    }
 
     # LLM provider — config-only check (avoid spending money on a probe call).
     llm_provider = (getattr(settings, "LLM_PROVIDER", None) or "").lower()
@@ -149,13 +136,6 @@ async def readiness_probe(
         }
     else:
         checks["llm"] = {"status": "unknown", "detail": "not configured"}
-    # Stripe — config-only.
-    stripe_key = getattr(settings, "STRIPE_SECRET_KEY", None)
-    checks["stripe"] = (
-        {"status": "healthy", "detail": "key configured"}
-        if stripe_key
-        else {"status": "unknown", "detail": "not configured"}
-    )
     # Background worker — config-only (a real probe needs an end-to-end ping).
     broker_url = getattr(settings, "CELERY_BROKER_URL", None)
     checks["worker"] = (

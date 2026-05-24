@@ -5,7 +5,7 @@ This project was generated with the following deployment-related flags:
 - ✅ Docker / `docker-compose.yml`
 - ✅ Kubernetes manifests in `k8s/`
 - CI: `github`
-- Reverse proxy: Nginx
+
 
 
 ---
@@ -33,7 +33,7 @@ curl http://localhost:8000/api/v1/health
 ```
 
 ### Reverse proxy
-Nginx config in `nginx/` proxies `/` → frontend, `/api` → backend, `/ws` → backend WebSocket. Update `server_name` and TLS cert paths in `nginx/conf.d/app.conf`.
+Front this with your own reverse proxy (Caddy / Nginx / ALB). The backend listens on `:8000` and frontend on `:3000`.
 
 
 
@@ -121,7 +121,6 @@ Catches missing required env vars early. See `ENV_VARS.md` for the full list.
 - [ ] `/api/v1/health` returns `{"status": "ok"}`
 - [ ] `alembic current` matches expected revision
 - [ ] Frontend renders, login flow works end-to-end
-- [ ] Stripe test webhook delivers (use Stripe CLI: `stripe listen --forward-to https://your-domain/api/v1/billing/webhook`)
 - [ ] Test email sends (trigger password-reset flow)
 - [ ] Logs flowing to your aggregator + Sentry capturing errors + Logfire receiving traces
 - [ ] Reverse proxy enforces HTTPS

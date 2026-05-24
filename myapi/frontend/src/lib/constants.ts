@@ -3,7 +3,7 @@
  */
 
 export const APP_NAME = "myapi";
-export const APP_DESCRIPTION = "myapi";
+export const APP_DESCRIPTION = "My FastAPI project";
 
 // API Routes (Next.js internal routes)
 export const API_ROUTES = {

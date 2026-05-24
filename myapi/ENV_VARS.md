@@ -14,7 +14,7 @@ group is for and which are required vs optional.
 | `PROJECT_NAME` | optional | `myapi` | Used in logs, OpenAPI title, email templates |
 | `DEBUG` | optional | `true` | When `true`, FastAPI returns full tracebacks |
 | `ENVIRONMENT` | optional | `local` | Free-form tag: `local` / `staging` / `production` |
-| `TIMEZONE` | optional | `UTC +7` | IANA TZ name (e.g. `Europe/Warsaw`) |
+| `TIMEZONE` | optional | `UTC` | IANA TZ name (e.g. `Europe/Warsaw`) |
 | `BACKEND_URL` | optional | `http://localhost:8000` | Used by frontend BFF + email link generation |
 | `FRONTEND_URL` | optional | `http://localhost:3000` | Used by password-reset / magic-link emails |
 
@@ -43,15 +43,10 @@ group is for and which are required vs optional.
 | `AI_MODEL` | optional | `gpt-5.5` | Default model used by agent (provider-specific) |
 | `LOGFIRE_TOKEN` | optional | — | When set, ships traces to Logfire (logfire.pydantic.dev) |
 
-## RAG (milvus)
+## RAG (pgvector)
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `MILVUS_URI` | **required** | `http://localhost:19530` | Milvus gRPC endpoint |
-| `MILVUS_TOKEN` | optional | — | Auth token (cloud Milvus) |
-| `LLAMA_CLOUD_API_KEY` | required for PDF parsing | — | From cloud.llamaindex.ai |
-| `RAG_S3_BUCKET` | required | — | Source bucket for ingestion |
-| `RAG_S3_PREFIX` | optional | `""` | Path prefix to scan |
 
 ## Redis
 
@@ -65,19 +60,6 @@ group is for and which are required vs optional.
 |---|---|---|---|
 | `RESEND_API_KEY` | **required** | — | From resend.com |
 | `EMAIL_FROM` | **required** | — | Verified sender, e.g. `noreply@yourdomain.com` |
-
-## Stripe billing
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `STRIPE_SECRET_KEY` | **required** | — | `sk_live_...` (or `sk_test_...` for testing) |
-| `STRIPE_WEBHOOK_SECRET` | **required** | — | `whsec_...` from Stripe Dashboard webhook config |
-| `STRIPE_PUBLISHABLE_KEY` | **required** | — | `pk_live_...` exposed to frontend |
-| `BILLING_DEFAULT_CURRENCY` | optional | `usd` | ISO-4217 currency code |
-| `BILLING_TRIAL_DAYS` | optional | `14` | Default trial length |
-| `CREDITS_PER_USD` | optional | `1000` | Conversion rate token-cost → credits |
-| `CREDITS_LOW_THRESHOLD` | optional | `100` | Triggers low-credits email |
-| `CREDITS_FREE_TIER_GRANT` | optional | `500` | Granted to new orgs on signup |
 
 ## Sentry
 

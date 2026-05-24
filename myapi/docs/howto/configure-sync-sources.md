@@ -357,7 +357,6 @@ You have not created any sources yet. Use `rag-source-add` (CLI) or
 
 The connector type you specified is not in `CONNECTOR_REGISTRY`. Check
 available types with `rag-sources` or `GET /api/v1/rag/sync/connectors`.
-S3 (`s3`) is available.
 
 ### Google Drive: "credentials file not found"
 

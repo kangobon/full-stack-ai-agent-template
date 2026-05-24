@@ -4,7 +4,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import computed_field, field_validator, model_validator, ValidationInfo
+from pydantic import computed_field, field_validator, ValidationInfo
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     DEBUG: bool = False
     ENVIRONMENT: Literal["development", "local", "staging", "production"] = "local"
-    TIMEZONE: str = "UTC +7"  # IANA timezone (e.g. "UTC", "Europe/Warsaw", "America/New_York")
+    TIMEZONE: str = "UTC"  # IANA timezone (e.g. "UTC", "Europe/Warsaw", "America/New_York")
     MODELS_CACHE_DIR: Path = Path("./models_cache")
     MEDIA_DIR: Path = Path("./media")
     MAX_UPLOAD_SIZE_MB: int = 50  # Max file upload size in MB
@@ -133,7 +133,7 @@ class Settings(BaseSettings):
         return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
     # === Rate Limiting ===
-    RATE_LIMIT_REQUESTS: int = 1000
+    RATE_LIMIT_REQUESTS: int = 10000
     RATE_LIMIT_PERIOD: int = 6000  # seconds
 
     # === Celery ===
@@ -182,44 +182,8 @@ class Settings(BaseSettings):
     # === Web Search (Tavily) ===
     TAVILY_API_KEY: str = ""
 
-    # === Messaging Channels ===
-    # Fernet encryption key for bot tokens — generate with: openssl rand -hex 32
-    CHANNEL_ENCRYPTION_KEY: str = "change-me-generate-with-openssl-rand-hex-32"
-
-    @field_validator("CHANNEL_ENCRYPTION_KEY")
-    @classmethod
-    def validate_channel_encryption_key(cls, v: str, info: ValidationInfo) -> str:
-        """Reject the default key in production — bot tokens at rest would be
-        encrypted with a public, well-known key."""
-        env = info.data.get("ENVIRONMENT", "local") if info.data else "local"
-        if v == "change-me-generate-with-openssl-rand-hex-32" and env == "production":
-            raise ValueError(
-                "CHANNEL_ENCRYPTION_KEY must be changed in production! "
-                "Generate a secure key with: openssl rand -hex 32"
-            )
-        return v
-
-    # Telegram: webhook base URL (e.g. https://api.yourdomain.com) — leave empty to use polling
-    TELEGRAM_WEBHOOK_BASE_URL: str = ""
-    # Slack: signing secret for verifying webhook requests (from Slack app settings)
-    SLACK_SIGNING_SECRET: str = ""
-    # Slack: bot token (xoxb-...) — used for sending messages via Web API
-    SLACK_BOT_TOKEN: str = ""
-    # Slack: app-level token (xapp-...) — used for Socket Mode (dev/polling)
-    SLACK_APP_TOKEN: str = ""
-
     # === RAG (Retrieval Augmented Generation) ===
-    # Vector Database (Milvus)
-    MILVUS_HOST: str = "localhost"
-    MILVUS_PORT: int = 19530
-    MILVUS_DATABASE: str = "default"
-    MILVUS_TOKEN: str = "root:Milvus"
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def MILVUS_URI(self) -> str:
-        """Build Milvus connection URI."""
-        return f"http://{self.MILVUS_HOST}:{self.MILVUS_PORT}"
+    # Vector Database (pgvector) — uses existing PostgreSQL
 
     # Embeddings
     EMBEDDING_MODEL: str = "text-embedding-3-small"
@@ -238,59 +202,10 @@ class Settings(BaseSettings):
     # Reranker
 
     # Document Parser
-    # PDF Parser runtime selection
-    PDF_PARSER: str = "pymupdf"  # For RAG ingestion: pymupdf, llamaparse, liteparse
-    CHAT_PDF_PARSER: str = "pymupdf"  # For chat file attachments: pymupdf, llamaparse, liteparse
-    LLAMAPARSE_API_KEY: str = ""
-    LLAMAPARSE_TIER: str = "agentic"  # fast, cost_effective, agentic, agentic_plus
-    # LiteParse OCR — empty url uses bundled Tesseract.js;
-    # point at e.g. http://easyocr:8000 or http://paddleocr:8000 for HTTP OCR.
-    LITEPARSE_OCR_SERVER_URL: str = ""
-    LITEPARSE_OCR_LANGUAGE: str = "en"
-    LITEPARSE_TIMEOUT_SECONDS: float = 600.0
-    # Image Description (LLM vision)
-    RAG_ENABLE_IMAGE_DESCRIPTION: bool = True  # set to false to disable LLM image description
-    RAG_IMAGE_DESCRIPTION_MODEL: str = ""  # empty = use AI_MODEL
 
     # Google Drive (optional, for document ingestion via service account)
 
     # S3 (optional, for document ingestion from S3/MinIO)
-    S3_RAG_ENDPOINT: str | None = None
-    S3_RAG_ACCESS_KEY: str = ""
-    S3_RAG_SECRET_KEY: str = ""
-    S3_RAG_BUCKET: str = "myapi-rag"
-    S3_RAG_REGION: str = "us-east-1"
-
-    # === Stripe Billing ===
-    STRIPE_SECRET_KEY: str = ""
-    STRIPE_PUBLISHABLE_KEY: str = ""
-    STRIPE_WEBHOOK_SECRET: str = ""
-    STRIPE_API_VERSION: str = "2025-04-30.acacia"
-    STRIPE_TRIAL_DAYS_DEFAULT: int = 14
-    STRIPE_TRIAL_REQUIRES_PAYMENT_METHOD: bool = True
-
-    BILLING_DEFAULT_CURRENCY: str = "usd"
-    BILLING_SUCCESS_URL: str = ""
-    BILLING_CANCEL_URL: str = ""
-    BILLING_PORTAL_RETURN_URL: str = ""
-
-    @model_validator(mode="after")
-    def _set_billing_urls(self) -> "Settings":
-        frontend = self.FRONTEND_URL.rstrip("/")
-        if not self.BILLING_SUCCESS_URL:
-            self.BILLING_SUCCESS_URL = (
-                frontend + "/billing?status=success&session_id={CHECKOUT_SESSION_ID}"
-            )
-        if not self.BILLING_CANCEL_URL:
-            self.BILLING_CANCEL_URL = frontend + "/pricing?status=canceled"
-        if not self.BILLING_PORTAL_RETURN_URL:
-            self.BILLING_PORTAL_RETURN_URL = frontend + "/billing"
-        return self
-
-    CREDITS_PER_USD: int = 1000
-    CREDITS_LOW_THRESHOLD: int = 100
-    CREDITS_FREE_TIER_GRANT: int = 500
-    SLACK_ANOMALY_WEBHOOK_URL: str = ""
 
     # === Email ===
     EMAIL_PROVIDER: str = "resend"
@@ -326,14 +241,7 @@ class Settings(BaseSettings):
         """Build RAG-specific settings."""
         from app.services.rag.config import RAGSettings, DocumentParser, PdfParser, EmbeddingsConfig
 
-        pdf_parser = PdfParser(
-            method=self.PDF_PARSER,
-            api_key=self.LLAMAPARSE_API_KEY,
-            tier=self.LLAMAPARSE_TIER,
-            liteparse_ocr_server_url=self.LITEPARSE_OCR_SERVER_URL or None,
-            liteparse_ocr_language=self.LITEPARSE_OCR_LANGUAGE,
-            liteparse_timeout_seconds=self.LITEPARSE_TIMEOUT_SECONDS,
-        )
+        pdf_parser = PdfParser()
 
         return RAGSettings(
             collection_name=self.RAG_DEFAULT_COLLECTION,
@@ -345,8 +253,6 @@ class Settings(BaseSettings):
             embeddings_config=EmbeddingsConfig(model=self.EMBEDDING_MODEL),
             document_parser=DocumentParser(),
             pdf_parser=pdf_parser,
-            enable_image_description=self.RAG_ENABLE_IMAGE_DESCRIPTION,
-            image_description_model=self.RAG_IMAGE_DESCRIPTION_MODEL,
         )
 
 

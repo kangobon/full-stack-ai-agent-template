@@ -54,6 +54,3 @@ class BaseSyncConnector(ABC):
 
 # Registry of available connectors — import conditionally to avoid missing deps
 CONNECTOR_REGISTRY: dict[str, type[BaseSyncConnector]] = {}
-from app.services.rag.connectors.s3 import S3Connector
-
-CONNECTOR_REGISTRY["s3"] = S3Connector

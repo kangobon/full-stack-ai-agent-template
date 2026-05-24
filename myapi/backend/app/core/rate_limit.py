@@ -1,6 +1,6 @@
 """Rate limiting configuration using slowapi.
 
-Default rate limit: 1000 requests per 6000 seconds.
+Default rate limit: 10000 requests per 6000 seconds.
 Override with RATE_LIMIT_REQUESTS and RATE_LIMIT_PERIOD environment variables.
 """
 

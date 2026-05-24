@@ -123,14 +123,7 @@ class DocumentParser(BaseModel):
 class PdfParser(BaseModel):
     """PDF parsing settings."""
 
-    method: str = "pymupdf"  # Runtime: pymupdf, llamaparse, liteparse
-    api_key: str = ""
-    tier: str = "agentic"
-    # LiteParse-specific. ocr_server_url=None falls back to bundled Tesseract.js.
-    # Set to e.g. "http://easyocr:8000" to use an external OCR microservice.
-    liteparse_ocr_server_url: str | None = None
-    liteparse_ocr_language: str = "en"
-    liteparse_timeout_seconds: float = 600.0
+    method: str = "pymupdf"
 
 
 class RAGSettings(BaseModel):
@@ -155,9 +148,6 @@ class RAGSettings(BaseModel):
     # Parsers
     document_parser: DocumentParser = Field(default_factory=DocumentParser)
     pdf_parser: PdfParser = Field(default_factory=PdfParser)
-    # Image description
-    enable_image_description: bool = True
-    image_description_model: str = ""
 
     # Sources
     gdrive_ingestion: bool = False

@@ -1,9 +1,9 @@
 """Celery application configuration."""
 
 from celery import Celery
-from celery.schedules import crontab
 
 from app.core.config import settings
+from app.core.logfire_setup import instrument_celery
 
 celery_app = Celery(
     "myapi",
@@ -15,7 +15,7 @@ celery_app.conf.update(
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",
-    timezone="UTC +7",
+    timezone="UTC",
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     result_expires=3600,
@@ -30,24 +30,7 @@ celery_app.conf.beat_schedule = {
         "task": "app.worker.tasks.rag_tasks.check_scheduled_syncs",
         "schedule": 60.0,
     },
-    "send-trial-reminders": {
-        "task": "app.worker.tasks.email_tasks.send_trial_reminders_task",
-        "schedule": crontab(hour=9, minute=0),
-    },
-    "send-low-credits-alerts": {
-        "task": "app.worker.tasks.email_tasks.send_low_credits_alerts_task",
-        "schedule": crontab(minute=0, hour="*/4"),
-    },
-    "cleanup-usage-events": {
-        "task": "app.worker.tasks.cleanup_tasks.cleanup_usage_events_task",
-        "schedule": crontab(hour=3, minute=0, day_of_week=0),
-    },
-    "detect-usage-spikes": {
-        "task": "app.worker.tasks.anomaly_tasks.detect_usage_spikes_task",
-        "schedule": crontab(minute=15),
-    },
-    "refresh-usage-matview": {
-        "task": "app.worker.tasks.cleanup_tasks.refresh_usage_matview_task",
-        "schedule": 300.0,  # 5 minutes
-    },
 }
+
+
+instrument_celery()

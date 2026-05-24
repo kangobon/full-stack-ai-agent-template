@@ -9,7 +9,6 @@ The connector architecture is based on `BaseSyncConnector`, `RemoteFile`, and
 the `CONNECTOR_REGISTRY`.
 
 Built-in connectors:
-- **S3/MinIO** (`s3`) — fetches from S3-compatible buckets
 
 Adding a new source only requires implementing a connector class. It
 automatically works with the CLI, API, and frontend UI.

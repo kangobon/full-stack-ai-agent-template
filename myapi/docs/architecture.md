@@ -198,9 +198,7 @@ Upload (POST /files/upload)
 | Text | .txt, .md | UTF-8 decoded directly |
 
 ### Parser Selection
-The `CHAT_PDF_PARSER` environment variable controls which parser handles PDFs in
-chat file uploads. Options: `pymupdf` (default, fastest, local), `llamaparse`
-(AI-powered, requires API key), `liteparse`. Falls back to `pymupdf` on failure.
+PDFs are parsed using PyMuPDF (fast, local, no API key needed).
 
 ### Storage
 
@@ -244,7 +242,7 @@ isolation. This means:
 | `RetrievalService` | `rag/retrieval.py` | Handles search queries with filtering and scoring |
 | `EmbeddingService` | `rag/embeddings.py` | Generates embeddings via configured provider |
 | `BaseVectorStore` | `rag/vectorstore.py` | Abstract interface for vector database operations |
-| `MilvusVectorStore` | `rag/vectorstore.py` | Milvus implementation |
+| `PgVectorStore` | `rag/vectorstore.py` | pgvector (PostgreSQL) implementation |
 
 ### Ingestion Pipeline
 

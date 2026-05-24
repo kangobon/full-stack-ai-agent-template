@@ -33,7 +33,6 @@ export function MobileTabBar() {
 
   const items: TabItem[] = [
     { label: "Chat", href: ROUTES.CHAT, icon: MessageSquare, startsWith: true },
-    { label: "KB", href: ROUTES.KB, icon: Database, startsWith: true },
     {
       label: "Home",
       href: user?.role === "admin" ? ROUTES.DASHBOARD : ROUTES.CHAT,

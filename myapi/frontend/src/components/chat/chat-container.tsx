@@ -6,7 +6,6 @@ import { ChatEmptyState } from "./chat-empty-state";
 import { ChatInput } from "./chat-input";
 import { ChatSettings } from "./chat-settings";
 import { FilePreviewPanel } from "./file-preview-panel";
-import { KBSelector } from "./kb-selector";
 import { MessageList } from "./message-list";
 import { PendingMessages } from "./pending-messages";
 import { ToolApprovalDialog } from "./tool-approval-dialog";
@@ -400,7 +399,6 @@ function ChatUI({
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <KBSelector />
               {onModelChange && <ModelSelector onChange={onModelChange} />}
               {onTemperatureChange && onThinkingEffortChange && (
                 <ChatSettings

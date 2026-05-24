@@ -35,15 +35,8 @@ class Conversation(Base, TimestampMixin):
         nullable=True,
         index=True,
     )
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("organizations.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    active_knowledge_base_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
     # Relationships
     messages: Mapped[list["Message"]] = relationship(

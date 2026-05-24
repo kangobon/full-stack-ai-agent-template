@@ -24,8 +24,6 @@ We aim to acknowledge within 48h and ship a fix within 7 days for high-severity 
 
 - **Role-based** via `RoleChecker` dep (`UserRole.USER` / `UserRole.ADMIN`).
 - **Admin pages** require `role=admin`. Sensitive ops (impersonate user, system-health) gated separately.
-- **Workspace scope** — every authenticated request resolves an `ActiveOrg` (default = personal org). Resources scoped by `organization_id` foreign key.
-- **Org roles:** `OWNER` / `ADMIN` / `MEMBER`. Owner can transfer ownership + delete org.
 
 ### Transport / network
 
@@ -37,7 +35,6 @@ We aim to acknowledge within 48h and ship a fix within 7 days for high-severity 
 
 - **Secrets** — read from environment via `pydantic-settings`. Never committed. See `.env.example` + `ENV_VARS.md`.
 - **Audit log** — admin-mutating actions (user updates, deletes, impersonations, role changes) recorded in `app_admin_audit_log` table with actor + IP + payload snapshot.
-- **Stripe webhooks** — signature verified via `stripe.Webhook.construct_event(secret=STRIPE_WEBHOOK_SECRET)`. Idempotency table prevents replay.
 - **RAG documents** — file uploads scoped per-org. No public read endpoint; all retrieval happens server-side during chat.
 
 ### Hardening checklist for production
@@ -51,7 +48,6 @@ We aim to acknowledge within 48h and ship a fix within 7 days for high-severity 
 - [ ] Enforce HTTPS at the proxy layer.
 - [ ] Run `pip-audit` / `bun audit` in CI for dependency vulnerabilities.
 - [ ] Configure database backups + restore test schedule.
-- [ ] Subscribe Stripe webhook to all relevant events; verify endpoint via Stripe CLI.
 
 ## Known limitations
 

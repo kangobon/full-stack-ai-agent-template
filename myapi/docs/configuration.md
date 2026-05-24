@@ -34,7 +34,7 @@ openssl rand -hex 32
 | `API_V1_STR` | `/api/v1` | API version prefix |
 | `DEBUG` | `false` | Enable debug mode (verbose errors, auto-reload) |
 | `ENVIRONMENT` | `local` | One of: `development`, `local`, `staging`, `production` |
-| `TIMEZONE` | `UTC +7` | IANA timezone (e.g. `UTC`, `Europe/Warsaw`, `America/New_York`) |
+| `TIMEZONE` | `UTC` | IANA timezone (e.g. `UTC`, `Europe/Warsaw`, `America/New_York`) |
 | `MODELS_CACHE_DIR` | `./models_cache` | Directory for cached ML models |
 | `MEDIA_DIR` | `./media` | Directory for uploaded files |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Maximum file upload size in megabytes |
@@ -126,12 +126,8 @@ AI_AVAILABLE_MODELS=["gpt-5.5","gpt-5.4","claude-opus-4-7"]
 
 ### Vector Database
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MILVUS_HOST` | `localhost` | Milvus host |
-| `MILVUS_PORT` | `19530` | Milvus port |
-| `MILVUS_DATABASE` | `default` | Milvus database name |
-| `MILVUS_TOKEN` | `root:Milvus` | Milvus authentication token |
+pgvector uses the existing PostgreSQL connection. No additional configuration
+is needed.
 
 ### Embeddings
 
@@ -152,39 +148,6 @@ AI_AVAILABLE_MODELS=["gpt-5.5","gpt-5.4","claude-opus-4-7"]
 | `RAG_ENABLE_OCR` | `false` | OCR fallback for scanned PDFs (requires `tesseract-ocr`) |
 
 ### Document Parsing
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PDF_PARSER` | `pymupdf` | PDF parser for RAG ingestion: `pymupdf`, `llamaparse`, `liteparse` |
-| `CHAT_PDF_PARSER` | `pymupdf` | PDF parser for chat file uploads: `pymupdf`, `llamaparse`, `liteparse` |
-| `LLAMAPARSE_API_KEY` | (empty) | LlamaParse API key (required for `llamaparse` parser) |
-| `LLAMAPARSE_TIER` | `agentic` | LlamaParse tier: `fast`, `cost_effective`, `agentic`, `agentic_plus` |
-
-### Image Description
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `RAG_IMAGE_DESCRIPTION_MODEL` | (empty, uses `AI_MODEL`) | LLM model for describing images found in documents |
-
-### S3/MinIO Sync
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `S3_RAG_ENDPOINT` | (none) | S3/MinIO endpoint URL |
-| `S3_RAG_ACCESS_KEY` | (empty) | Access key |
-| `S3_RAG_SECRET_KEY` | (empty) | Secret key |
-| `S3_RAG_BUCKET` | `myapi-rag` | Bucket name |
-| `S3_RAG_REGION` | `us-east-1` | AWS region |
-
-## Messaging Channels
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CHANNEL_ENCRYPTION_KEY` | (empty) | Fernet key for encrypting bot tokens. Generate with: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
-| `TELEGRAM_WEBHOOK_BASE_URL` | (empty) | Base URL for Telegram webhook (e.g. `https://yourdomain.com`). Required only in webhook mode |
-| `SLACK_SIGNING_SECRET` | (empty) | Slack app signing secret for Events API signature verification |
-| `SLACK_BOT_TOKEN` | (empty) | Slack bot OAuth token (`xoxb-...`) for sending messages via Web API |
-| `SLACK_APP_TOKEN` | (empty) | Slack app-level token (`xapp-...`) for Socket Mode (development only) |
 
 ## Celery
 
@@ -209,7 +172,7 @@ Production validation: `CORS_ORIGINS` cannot contain `"*"` in
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RATE_LIMIT_REQUESTS` | `1000` | Maximum requests per period |
+| `RATE_LIMIT_REQUESTS` | `10000` | Maximum requests per period |
 | `RATE_LIMIT_PERIOD` | `6000` | Period in seconds |
 
 ## Sentry

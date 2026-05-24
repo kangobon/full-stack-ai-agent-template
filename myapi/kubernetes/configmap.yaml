@@ -14,7 +14,7 @@ data:
   DEBUG: "false"
   PROJECT_NAME: "myapi"
   API_V1_STR: "/api/v1"
-  TIMEZONE: "UTC +7"
+  TIMEZONE: "UTC"
   # PostgreSQL settings
   POSTGRES_HOST: "postgres-service"
   POSTGRES_PORT: "5432"
@@ -29,8 +29,5 @@ data:
   # Logfire settings
   LOGFIRE_SERVICE_NAME: "myapi"
   LOGFIRE_ENVIRONMENT: "production"
-  # Milvus settings
-  MILVUS_HOST: "milvus-service"
-  MILVUS_PORT: "19530"
   # CORS settings (adjust for your domain)
   CORS_ORIGINS: '["https://myapi.example.com"]'

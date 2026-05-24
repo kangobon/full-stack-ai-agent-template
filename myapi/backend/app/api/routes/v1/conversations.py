@@ -19,7 +19,6 @@ from fastapi import APIRouter, Query, Response, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import (
-    ActiveOrg,
     ConversationShareSvc,
     ConversationSvc,
     CurrentAdmin,
@@ -29,7 +28,6 @@ from app.api.deps import (
 from app.schemas.conversation import (
     ConversationAdminList,
     ConversationCreate,
-    ConversationKBSettings,
     ConversationList,
     ConversationRead,
     ConversationReadWithMessages,
@@ -37,7 +35,6 @@ from app.schemas.conversation import (
     MessageCreate,
     MessageList,
     MessageRead,
-    ToolCallStatList,
 )
 from app.schemas.conversation_share import (
     ConversationShareCreate,
@@ -91,7 +88,6 @@ async def list_conversations_admin(
 async def list_conversations(
     conversation_service: ConversationSvc,
     current_user: CurrentUser,
-    active_org: ActiveOrg,
     skip: int = Query(0, ge=0, description="Number of conversations to skip"),
     limit: int = Query(50, ge=1, le=100, description="Maximum conversations to return"),
     include_archived: bool = Query(False, description="Include archived conversations"),
@@ -102,7 +98,6 @@ async def list_conversations(
     """
     items, total = await conversation_service.list_conversations(
         user_id=current_user.id,
-        organization_id=active_org.id,
         skip=skip,
         limit=limit,
         include_archived=include_archived,
@@ -114,7 +109,6 @@ async def list_conversations(
 async def create_conversation(
     conversation_service: ConversationSvc,
     current_user: CurrentUser,
-    active_org: ActiveOrg,
     data: ConversationCreate | None = None,
 ) -> Any:
     """Create a new conversation.
@@ -124,21 +118,7 @@ async def create_conversation(
     if data is None:
         data = ConversationCreate()
     data = data.model_copy(update={"user_id": current_user.id})
-    data = data.model_copy(update={"organization_id": active_org.id})
     return await conversation_service.create_conversation(data)
-
-
-@router.get("/tool-stats", response_model=ToolCallStatList)
-async def get_tool_stats(
-    conversation_service: ConversationSvc,
-    current_user: CurrentUser,
-    active_org: ActiveOrg,
-    days: int = Query(7, ge=1, le=90, description="Window in days"),
-    limit: int = Query(10, ge=1, le=50, description="Max tools to return"),
-) -> Any:
-    """Top tools used by the active org over the given window."""
-    items = await conversation_service.aggregate_tool_calls(active_org.id, days=days, limit=limit)
-    return ToolCallStatList(items=items, days=days)  # type: ignore[arg-type]
 
 
 @router.get("/{conversation_id}", response_model=ConversationReadWithMessages)
@@ -173,24 +153,6 @@ async def update_conversation(
     return await conversation_service.update_conversation(
         conversation_id,
         data,
-        user_id=current_user.id,
-    )
-
-
-@router.patch("/{conversation_id}/kb-settings", response_model=ConversationRead)
-async def update_kb_settings(
-    conversation_id: UUID,
-    data: ConversationKBSettings,
-    conversation_service: ConversationSvc,
-    current_user: CurrentUser,
-) -> Any:
-    """Update which Knowledge Bases are active for this conversation.
-
-    Send null to restore defaults, [] to disable RAG, or [id,...] for explicit selection.
-    """
-    return await conversation_service.update_kb_settings(
-        conversation_id,
-        data.active_knowledge_base_ids,
         user_id=current_user.id,
     )
 

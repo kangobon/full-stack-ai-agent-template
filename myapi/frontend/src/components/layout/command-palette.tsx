@@ -101,7 +101,6 @@ export function CommandPalette() {
             label="Upload to knowledge base"
             onSelect={() => go(ROUTES.RAG)}
           />
-          <PaletteItem icon={Users} label="Invite teammates" onSelect={() => go(ROUTES.ORGS)} />
         </Group>
 
         {conversations.length > 0 && (
@@ -124,9 +123,6 @@ export function CommandPalette() {
             onSelect={() => go(ROUTES.DASHBOARD)}
           />
           <PaletteItem icon={MessageSquare} label="Chat" onSelect={() => go(ROUTES.CHAT)} />
-          <PaletteItem icon={Database} label="Knowledge bases" onSelect={() => go(ROUTES.KB)} />
-          <PaletteItem icon={Building2} label="Organizations" onSelect={() => go(ROUTES.ORGS)} />
-          <PaletteItem icon={CreditCard} label="Billing" onSelect={() => go(ROUTES.BILLING)} />
           <PaletteItem icon={UserCircle} label="Profile" onSelect={() => go(ROUTES.PROFILE)} />
           <PaletteItem icon={Settings} label="Settings" onSelect={() => go(ROUTES.SETTINGS)} />
           <PaletteItem

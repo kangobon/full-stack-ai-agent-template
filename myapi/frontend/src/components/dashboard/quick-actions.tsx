@@ -1,11 +1,9 @@
 import Link from "next/link";
 import {
   BookOpen,
-  CreditCard,
   Database,
   MessageSquare,
   Settings,
-  Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -23,8 +21,6 @@ interface Action {
 const ACTIONS: Action[] = [
   { label: "Start a chat", icon: MessageSquare, href: ROUTES.CHAT, featured: true },
   { label: "Upload to KB", icon: Database, href: ROUTES.RAG },
-  { label: "Invite team", icon: Users, href: ROUTES.ORGS },
-  { label: "Billing", icon: CreditCard, href: ROUTES.BILLING },
   { label: "Settings", icon: Settings, href: ROUTES.SETTINGS },
   { label: "API docs", icon: BookOpen, href: `${BACKEND_URL}/docs`, external: true },
 ];

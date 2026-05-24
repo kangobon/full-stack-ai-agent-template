@@ -130,9 +130,6 @@ class ConversationCreate(ConversationBase):
     """Schema for creating a conversation."""
 
     user_id: UUID | None = Field(default=None, description="Owner user ID")
-    organization_id: UUID | None = Field(
-        default=None, description="Organization this conversation belongs to"
-    )
 
 
 class ConversationUpdate(BaseSchema):
@@ -140,24 +137,6 @@ class ConversationUpdate(BaseSchema):
 
     title: str | None = Field(default=None, max_length=255)
     is_archived: bool | None = None
-    active_knowledge_base_ids: list[UUID] | None = Field(
-        default=None,
-        description="null=no change, []=RAG disabled, [id,...]=explicit KB selection",
-    )
-
-
-class ConversationKBSettings(BaseSchema):
-    """Schema for updating KB selection on a conversation.
-
-    null  = use defaults (personal+org KBs on, app KBs off)
-    []    = RAG disabled for this conversation
-    [id1] = explicit KB selection
-    """
-
-    active_knowledge_base_ids: list[str] | None = Field(
-        default=None,
-        description="null=use defaults, []=RAG disabled, [id,...]=explicit KB selection",
-    )
 
 
 class ConversationRead(ConversationBase, TimestampSchema):
@@ -165,9 +144,7 @@ class ConversationRead(ConversationBase, TimestampSchema):
 
     id: UUID
     user_id: UUID | None = None
-    organization_id: UUID | None = None
     is_archived: bool = False
-    active_knowledge_base_ids: list[str] | None = None
 
 
 class ConversationReadWithMessages(ConversationRead):

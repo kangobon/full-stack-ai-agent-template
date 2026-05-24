@@ -38,16 +38,8 @@ When a user uploads a file in the chat interface, the following pipeline runs:
 
 ### PDF Parser Selection (Chat)
 
-The `CHAT_PDF_PARSER` environment variable controls which parser processes PDFs
-uploaded in chat. This is separate from the RAG ingestion parser (`PDF_PARSER`).
-
-| Parser | `CHAT_PDF_PARSER=` | Requirements | Speed | Quality |
-|--------|-------------------|--------------|-------|---------|
-| PyMuPDF | `pymupdf` (default) | None (bundled) | Fast | Good for text-heavy PDFs |
-| LlamaParse | `llamaparse` | `LLAMAPARSE_API_KEY` | Slow (API call) | Best for complex layouts |
-| LiteParse | `liteparse` | None | Medium | Good balance |
-
-If the selected parser fails, it automatically falls back to PyMuPDF.
+PDFs are processed using PyMuPDF. This is a local parser that requires no API
+key and handles text extraction, table detection, and block-level parsing.
 
 ### Size Limits
 
@@ -118,27 +110,18 @@ different pipeline handles parsing, chunking, and embedding.
 
 The set of supported formats depends on the configured PDF parser:
 
-**LlamaParse** supports 130+ formats including PDF, DOCX, XLSX, PPTX, HTML,
-CSV, RTF, and many more.
+Supported file types with the default PyMuPDF parser:
 
-**PyMuPDF** supports a smaller set: PDF, TXT, MD, DOCX, and common text formats.
-
-Use `GET /api/v1/rag/supported-formats` to check what the current configuration
-supports at runtime.
+| Extension | Type | Notes |
+|-----------|------|-------|
+| `.pdf` | PDF | Text + table extraction via PyMuPDF |
+| `.docx` | Word | Paragraph extraction via python-docx |
+| `.txt` | Plain text | Direct read |
+| `.md` | Markdown | Direct read |
 
 ### PDF Parser Selection (RAG)
 
-The `PDF_PARSER` environment variable controls which parser processes PDFs
-during RAG ingestion:
-
-| Parser | `PDF_PARSER=` | Best For |
-|--------|--------------|----------|
-| PyMuPDF | `pymupdf` (default) | Fast local processing, text-heavy documents |
-| LlamaParse | `llamaparse` | Complex layouts, scanned PDFs, 130+ formats |
-| LiteParse | `liteparse` | Balance of speed and quality |
-
-Note: `PDF_PARSER` controls RAG ingestion. `CHAT_PDF_PARSER` controls chat
-file uploads. They can be set independently.
+RAG ingestion uses PyMuPDF for document parsing (local, no API key required).
 
 ### Chunking Configuration
 
@@ -163,8 +146,8 @@ Embeddings are generated using **OpenAI** (`text-embedding-3-small` by default).
 Set `EMBEDDING_MODEL` to change the model.
 
 ### Vector Storage
-Vectors are stored in **Milvus**. Configure with `MILVUS_HOST`, `MILVUS_PORT`,
-`MILVUS_DATABASE`, and `MILVUS_TOKEN`.
+Vectors are stored in **pgvector** using the existing PostgreSQL database.
+No additional services needed.
 
 ### RAG is Global
 
@@ -201,10 +184,3 @@ Failed ingestions can be retried via `POST /rag/documents/{id}/retry`.
 Sync operations are tracked via the `SyncLog` model, recording source, mode,
 total files, ingested/updated/skipped/failed counts, and timing. View sync
 history via `GET /rag/sync/logs`.
-
-### Image Description
-
-When processing documents that contain images, the system can optionally
-describe images using LLM vision capabilities. Set `RAG_IMAGE_DESCRIPTION_MODEL`
-to a vision-capable model (defaults to `AI_MODEL` if empty). The generated
-descriptions are included in the document text for better semantic search.

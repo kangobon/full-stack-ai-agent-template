@@ -27,6 +27,21 @@ def instrument_asyncpg() -> None:
     logfire.instrument_asyncpg()
 
 
+def instrument_redis() -> None:
+    """Instrument Redis."""
+    logfire.instrument_redis()
+
+
+def instrument_celery() -> None:
+    """Instrument Celery."""
+    logfire.instrument_celery()
+
+
+def instrument_httpx() -> None:
+    """Instrument HTTPX for outgoing HTTP requests."""
+    logfire.instrument_httpx()
+
+
 def instrument_pydantic_ai() -> None:
     """Instrument PydanticAI for AI agent observability."""
     logfire.instrument_pydantic_ai()

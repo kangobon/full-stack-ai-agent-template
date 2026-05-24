@@ -6,7 +6,7 @@ The tool returns the spec as a JSON string — this single representation is:
 - captured uniformly by every agent framework as the tool result,
 - persisted verbatim in ``tool_calls.result`` (no DB migration needed),
 - parsed by the web frontend and rendered interactively with Recharts,
-- rendered server-side to a PNG and sent as an image on Slack/Telegram.
+- (Slack/Telegram render as a markdown table fallback.)
 
 The agent may override the default styling (palette, grid, legend, axis
 labels, stacking) via the ``style`` argument.

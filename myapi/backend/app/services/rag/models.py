@@ -9,16 +9,6 @@ from typing import Any
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 
-class DocumentImage(BaseModel):
-    """An image extracted from a document page."""
-
-    image_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    page_num: int = 0
-    image_bytes: bytes = b""
-    description: str = ""
-    mime_type: str = "image/png"
-
-
 class DocumentPage(BaseModel):
     """Content of document's page."""
 
@@ -26,7 +16,6 @@ class DocumentPage(BaseModel):
     page_num: int
     content: str
     parent_doc_id: str | None = None
-    images: list[DocumentImage] = Field(default_factory=list)
 
 
 class DocumentPageChunk(DocumentPage):

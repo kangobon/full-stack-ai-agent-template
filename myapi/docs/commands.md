@@ -217,19 +217,6 @@ uv run myapi cmd rag-drop my_collection
 uv run myapi cmd rag-drop my_collection --yes
 ```
 
-#### S3/MinIO Sync
-
-```bash
-# Sync from S3 bucket root
-uv run myapi cmd rag-sync-s3 --collection docs
-
-# Sync from a specific prefix (folder)
-uv run myapi cmd rag-sync-s3 --collection docs --prefix documents/
-
-# Sync from a specific bucket
-uv run myapi cmd rag-sync-s3 --collection docs --bucket my-bucket
-```
-
 #### Sync Source Management
 
 ```bash

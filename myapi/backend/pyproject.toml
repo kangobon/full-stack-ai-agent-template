@@ -1,11 +1,11 @@
 [project]
 name = "myapi"
 version = "0.1.0"
-description = "myapi"
+description = "My FastAPI project"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [
-    { name = "your name", email = "your@email.com" },
+    { name = "Your Name", email = "your@email.com" },
 ]
 
 dependencies = [
@@ -14,7 +14,7 @@ dependencies = [
     "pydantic[email]>=2.12.0",
     "pydantic-settings>=2.13.0",
     "python-multipart>=0.0.20",
-    "logfire[fastapi,asyncpg]>=4.30.0",
+    "logfire[fastapi,asyncpg,redis,celery,httpx]>=4.30.0",
     "sqlalchemy[asyncio]>=2.0.40",
     "asyncpg>=0.31.0",
     "psycopg2-binary>=2.9.0",
@@ -41,7 +41,7 @@ dependencies = [
     "boto3>=1.42.0",
     "pydantic-ai-slim[openai,duckduckgo,web-fetch]>=1.80.0",
     # Vector store
-    "pymilvus>=2.6.0",
+    # pgvector uses existing asyncpg + sqlalchemy (no extra dep needed)
     # Text splitting
     "langchain-text-splitters>=0.4.0",
     # BM25 for hybrid search
@@ -50,19 +50,11 @@ dependencies = [
     "pymupdf>=1.25.0",
     "pillow>=10.0.0",
     "python-docx>=1.1.0",
-    "llama-cloud>=1.0.0",
-    "liteparse>=0.1.0",
-    "boto3>=1.42.0",
     "httpx>=0.28.0",
     "click>=8.1.0",
     "tabulate>=0.9.0",
     "tqdm>=4.66.0",
     "tavily-python>=0.5.0",
-    "matplotlib>=3.9.0",
-    "cryptography>=44.0.0",
-    "aiogram>=3.17,<4.0",
-    "slack-sdk>=3.35.0",
-    "stripe>=11.0.0",
 ]
 
 [project.optional-dependencies]
@@ -186,4 +178,4 @@ exclude_lines = [
 
 [tool.fastapi-fullstack]
 generator_version = "0.2.9"
-generated_at = "2026-05-24T12:43:33.240630+00:00"
+generated_at = "2026-05-24T14:09:28.829576+00:00"

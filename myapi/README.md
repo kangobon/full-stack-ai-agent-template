@@ -1,6 +1,6 @@
 # myapi
 
-myapi
+My FastAPI project
 
 > Generated with [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template).
 
@@ -15,10 +15,9 @@ myapi
 | **Auth** | JWT + refresh tokens + API keys |
 | **Cache** | Redis |
 | **AI Framework** | pydantic_ai (openai) |
-| **RAG** | milvus vector store |
+| **RAG** | pgvector vector store |
 | **Tasks** | celery |
 | **Frontend** | Next.js 15 + React 19 + Tailwind v4 |
-| **Billing** | Stripe |
 
 ---
 
@@ -177,10 +176,6 @@ POSTGRES_DB=myapi
 # OpenAI — required for chat + embeddings
 OPENAI_API_KEY=sk-…
 
-# Stripe billing
-STRIPE_SECRET_KEY=sk_test_…
-STRIPE_WEBHOOK_SECRET=whsec_…
-
 # Email (transactional + lifecycle)
 EMAIL_PROVIDER=resend
 RESEND_API_KEY=re_…
@@ -214,19 +209,17 @@ For production, **never** commit secrets — `backend/.env` is gitignored. Fill 
 
 ## RAG (Knowledge Base)
 
-Using **milvus** as the vector store with **openai** embeddings.
+Using **pgvector** as the vector store with **openai** embeddings.
 
 ```bash
 # Ingest local files (recursive)
 myapi rag-ingest /path/to/docs/ --collection documents --recursive
-# Pull from S3 / MinIO
-myapi rag-sync-s3 --collection documents --prefix docs/
 
 # Semantic search
 myapi rag-search "your query" --collection documents
 ```
 
-PDF parsing uses **all**. See `docs/howto/add-rag-source.md` to add a new source connector.
+PDF parsing uses **pymupdf**. See `docs/howto/add-rag-source.md` to add a new source connector.
 
 ---
 

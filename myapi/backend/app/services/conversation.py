@@ -4,7 +4,7 @@ Contains business logic for conversation, message, and tool call operations.
 """
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -196,23 +196,9 @@ class ConversationService:
                 msg.rating_count = rating_counts.get(msg.id)  # type: ignore[attr-defined]
         return conversation
 
-    async def aggregate_tool_calls(
-        self,
-        organization_id: UUID,
-        *,
-        days: int = 7,
-        limit: int = 10,
-    ) -> list[dict[str, Any]]:
-        """Top tool calls for an org over the last ``days``."""
-        since = datetime.now(UTC) - timedelta(days=days)
-        return await conversation_repo.aggregate_tool_calls_for_org(
-            self.db, organization_id, since=since, limit=limit
-        )
-
     async def list_conversations(
         self,
         user_id: UUID | None = None,
-        organization_id: UUID | None = None,
         *,
         skip: int = 0,
         limit: int = 50,
@@ -226,7 +212,6 @@ class ConversationService:
         items = await conversation_repo.get_conversations_by_user(
             self.db,
             user_id=user_id,
-            organization_id=organization_id,
             skip=skip,
             limit=limit,
             include_archived=include_archived,
@@ -234,7 +219,6 @@ class ConversationService:
         total = await conversation_repo.count_conversations(
             self.db,
             user_id=user_id,
-            organization_id=organization_id,
             include_archived=include_archived,
         )
         return items, total
@@ -320,7 +304,6 @@ class ConversationService:
         return await conversation_repo.create_conversation(
             self.db,
             user_id=data.user_id,
-            organization_id=getattr(data, "organization_id", None),
             title=data.title,
         )
 
@@ -349,24 +332,6 @@ class ConversationService:
             ]
         return await conversation_repo.update_conversation(
             self.db, db_conversation=conversation, update_data=update_data
-        )
-
-    async def update_kb_settings(
-        self,
-        conversation_id: UUID,
-        active_knowledge_base_ids: list[str] | None,
-        user_id: UUID | None = None,
-    ) -> Conversation:
-        """Update active KB selection for a conversation.
-
-        Raises:
-            NotFoundError: If conversation does not exist or user has no access.
-        """
-        conversation = await self.get_conversation(conversation_id, user_id=user_id)
-        return await conversation_repo.update_conversation(
-            self.db,
-            db_conversation=conversation,
-            update_data={"active_knowledge_base_ids": active_knowledge_base_ids},
         )
 
     async def archive_conversation(

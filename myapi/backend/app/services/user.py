@@ -23,7 +23,6 @@ from app.db.models.user import User, UserRole
 from app.repositories import session_repo, user_repo
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.email.service import get_email_service
-from app.services.organization import OrganizationService
 
 logger = logging.getLogger(__name__)
 
@@ -147,8 +146,6 @@ class UserService:
             role=UserRole.ADMIN.value if is_first_user else user_in.role.value,
             is_app_admin=is_first_user,
         )
-        org_service = OrganizationService(self.db)
-        await org_service.create_personal_org(user.id, user_in.email)
         try:
             login_url = settings.FRONTEND_URL.rstrip("/") + "/login"
             await get_email_service().send_welcome(

@@ -34,34 +34,16 @@ These are used to sign JWTs and authenticate service-to-service calls. Rotate at
 - [ ] Set `OPENAI_API_KEY` in `.env`.
 - [ ] (Optional) Set spending limit on OpenAI dashboard to avoid surprise bills.
 
-## RAG (milvus)
+## RAG (pgvector)
 
-- [ ] Local: `docker compose up -d milvus etcd minio` (already in `docker-compose.yml`).
-- [ ] Cloud: provision via Zilliz Cloud, set `MILVUS_URI` + `MILVUS_TOKEN`.
+- [ ] Run `CREATE EXTENSION vector;` against your Postgres database (already added to migration `0007`).
 
 - [ ] (Optional) Ingest seed documents: `uv run myapi rag-ingest /path/to/file.pdf --collection docs`.
-
-### S3 / MinIO sync source
-
-- [ ] Provision an S3 bucket (or run MinIO locally: `docker compose up -d minio`).
-- [ ] Create an IAM user with `s3:GetObject` + `s3:ListBucket` on the source bucket.
-- [ ] Set `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `RAG_S3_BUCKET` / `RAG_S3_PREFIX` in `.env`.
 
 ## Redis
 
 - [ ] Local: `docker compose up -d redis` (already in compose file).
 - [ ] Managed: Upstash / Redis Cloud / ElastiCache. Set `REDIS_URL` in `.env`.
-
-## Stripe billing
-
-- [ ] Create account at https://dashboard.stripe.com/.
-- [ ] Get API keys (Developers → API keys): set `STRIPE_SECRET_KEY` + `STRIPE_PUBLISHABLE_KEY` in `.env`.
-- [ ] Create products + prices in Stripe Dashboard, then sync IDs to seed migration or your `plans` table.
-- [ ] Set up webhook endpoint:
-  - Endpoint URL: `https://your-backend/api/v1/billing/webhook`
-  - Events: `checkout.session.completed`, `customer.subscription.{created,updated,deleted}`, `invoice.{paid,payment_failed}`, `payment_intent.succeeded`
-  - Copy signing secret → set `STRIPE_WEBHOOK_SECRET` in `.env`.
-- [ ] Test via Stripe CLI: `stripe listen --forward-to localhost:8000/api/v1/billing/webhook`.
 
 ## Transactional email
 
@@ -96,7 +78,6 @@ These are used to sign JWTs and authenticate service-to-service calls. Rotate at
 - [ ] Run database migrations: `alembic upgrade head` (CI step or post-deploy job).
 - [ ] Smoke test `/api/v1/health` returns `{"status": "ok"}`.
 - [ ] Frontend loads, login → dashboard flow works.
-- [ ] Stripe webhook delivers (check Stripe Dashboard → Developers → Webhooks → recent deliveries).
 - [ ] Logs flowing to your aggregator.
 
 ---

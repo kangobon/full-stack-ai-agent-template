@@ -2,7 +2,7 @@
 
 Revision ID: 0000_users
 Revises:
-Create Date: 2026-05-24T12:43:33.240630+00:00
+Create Date: 2026-05-24T14:09:28.829576+00:00
 
 Base table required by every later migration. Mirrors the current User model
 including is_app_admin (later flagged in 0003 — included here so the table

@@ -3,14 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   CheckCircle,
   CreditCard,
   Database,
   List,
   MessageSquare,
   Search,
-  Sparkles,
   Star,
   XCircle,
 } from "lucide-react";
@@ -18,34 +16,12 @@ import { ActiveSessions } from "@/components/dashboard/active-sessions";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
-import { SegmentedControl } from "@/components/dashboard/segmented-control";
 import { StatCard } from "@/components/dashboard/stat-card";
-import { SubscriptionChip } from "@/components/dashboard/subscription-chip";
-import { TeamSummary } from "@/components/dashboard/team-summary";
-import { ToolUsage } from "@/components/dashboard/tool-usage";
-import { TopModels } from "@/components/dashboard/top-models";
-import { UsageTimeline } from "@/components/dashboard/usage-timeline";
 import { useAuth } from "@/hooks";
 import { apiClient } from "@/lib/api-client";
 import { ROUTES } from "@/lib/constants";
-import { cn } from "@/lib/utils";
 import { listCollections, getCollectionInfo } from "@/lib/rag-api";
 import type { HealthResponse } from "@/types";
-interface CreditBalance {
-  balance: number;
-  low_threshold: number;
-}
-
-interface UsageBucket {
-  day: string;
-  credits_charged: number;
-  total_calls: number;
-}
-
-interface UsageTimelineRead {
-  buckets: UsageBucket[];
-  days: number;
-}
 
 interface ConversationsResponse {
   total?: number;
@@ -58,24 +34,14 @@ function getGreeting(): string {
   if (hour < 18) return "Good afternoon";
   return "Good evening";
 }
-function pctDelta(current: number[], prior: number[]): number | undefined {
-  const cur = current.reduce((a, b) => a + b, 0);
-  const prev = prior.reduce((a, b) => a + b, 0);
-  if (prev === 0) return cur > 0 ? 100 : 0;
-  return ((cur - prev) / prev) * 100;
-}
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
-  const [credits, setCredits] = useState<CreditBalance | null>(null);
-  const [creditsLoading, setCreditsLoading] = useState(true);
   const [conversations, setConversations] = useState<{ total: number } | null>(null);
   const [convLoading, setConvLoading] = useState(true);
   const [ragStats, setRagStats] = useState<{ collections: number; vectors: number } | null>(null);
-  const [timeline, setTimeline] = useState<UsageBucket[] | null>(null);
-  const [period, setPeriod] = useState<7 | 30 | 90>(7);
 
   useEffect(() => {
     apiClient
@@ -85,11 +51,6 @@ export default function DashboardPage() {
         setHealthError(false);
       })
       .catch(() => setHealthError(true));
-    apiClient
-      .get<CreditBalance>("/billing/me/credits")
-      .then(setCredits)
-      .catch(() => setCredits(null))
-      .finally(() => setCreditsLoading(false));
 
     apiClient
       .get<ConversationsResponse>("/conversations?limit=1")
@@ -111,40 +72,6 @@ export default function DashboardPage() {
       })
       .catch(() => setRagStats({ collections: 0, vectors: 0 }));
   }, []);
-  // Refetch the timeline whenever the period changes.
-  // Fetch period * 2 days so we have current + prior windows for delta math.
-  useEffect(() => {
-    let cancelled = false;
-    setTimeline(null);
-    apiClient
-      .get<UsageTimelineRead>(`/billing/me/credits/usage/timeline?days=${period * 2}`)
-      .then((d) => {
-        if (!cancelled) setTimeline(d.buckets);
-      })
-      .catch(() => {
-        if (!cancelled) setTimeline([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [period]);
-
-  // Derived sparklines + deltas (last `period`d vs prior `period`d)
-  const creditsSpark = (timeline ?? []).slice(-period).map((b) => b.credits_charged);
-  const callsSpark = (timeline ?? []).slice(-period).map((b) => b.total_calls);
-  const creditsDelta = timeline
-    ? pctDelta(
-        timeline.slice(-period).map((b) => b.credits_charged),
-        timeline.slice(-period * 2, -period).map((b) => b.credits_charged),
-      )
-    : undefined;
-  const callsDelta = timeline
-    ? pctDelta(
-        timeline.slice(-period).map((b) => b.total_calls),
-        timeline.slice(-period * 2, -period).map((b) => b.total_calls),
-      )
-    : undefined;
-  const deltaLabel = `vs prior ${period}d`;
 
   return (
     <div className="space-y-6 pb-8">
@@ -187,41 +114,13 @@ export default function DashboardPage() {
         <h2 className="text-foreground/55 font-mono text-[11px] tracking-wider uppercase">
           Workspace metrics
         </h2>
-        <SegmentedControl
-          value={String(period)}
-          onChange={(v) => setPeriod(Number(v) as 7 | 30 | 90)}
-          options={[
-            { label: "7d", value: "7" },
-            { label: "30d", value: "30" },
-            { label: "90d", value: "90" },
-          ]}
-        />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Credits balance"
-          value={creditsLoading ? "—" : credits ? credits.balance.toLocaleString() : "0"}
-          icon={Sparkles}
-          delta={creditsDelta}
-          deltaLabel={deltaLabel}
-          spark={creditsSpark.length >= 2 ? creditsSpark : [0, 0]}
-          loading={creditsLoading}
-          featured
-        />
         <StatCard
           label="Conversations"
           value={convLoading ? "—" : (conversations?.total ?? 0).toLocaleString()}
           icon={MessageSquare}
           loading={convLoading}
-        />
-        <StatCard
-          label={`API calls (${period}d)`}
-          value={timeline ? callsSpark.reduce((a, b) => a + b, 0).toLocaleString() : "—"}
-          icon={Activity}
-          delta={callsDelta}
-          deltaLabel={deltaLabel}
-          spark={callsSpark.length >= 2 ? callsSpark : [0, 0]}
-          loading={!timeline}
         />
         <StatCard
           label="Knowledge base"
@@ -261,25 +160,6 @@ export default function DashboardPage() {
             ? `${ragStats.collections} collection${ragStats.collections === 1 ? "" : "s"}`
             : "—"}
         </span>
-        {credits && credits.low_threshold > 0 && (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-wider uppercase",
-              credits.balance < credits.low_threshold
-                ? "bg-destructive/10 text-destructive"
-                : "text-foreground/45",
-            )}
-            title={
-              credits.balance < credits.low_threshold
-                ? "Balance dropped below the auto-refill threshold"
-                : "Auto-refill threshold (turns the chip red when crossed)"
-            }
-          >
-            {credits.balance < credits.low_threshold ? "Below threshold" : "Threshold"}{" "}
-            {credits.low_threshold.toLocaleString()}
-          </span>
-        )}
-        <SubscriptionChip />
         <Link
           href={ROUTES.BILLING}
           className="text-foreground/55 hover:text-foreground ml-auto inline-flex items-center gap-1 font-mono tracking-wider uppercase"
@@ -288,18 +168,13 @@ export default function DashboardPage() {
           Manage billing →
         </Link>
       </div>
-      {/* Usage timeline (full width) */}
-      <UsageTimeline />
 
       {/* Activity + behavior insights */}
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <RecentActivity />
-        <TopModels />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ToolUsage />
-        <TeamSummary />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <ActiveSessions />
