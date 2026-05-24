@@ -1,0 +1,9 @@
+
+# Kubernetes Namespace for myapi
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: myapi
+  labels:
+    app.kubernetes.io/name: myapi
+    app.kubernetes.io/managed-by: kubectl

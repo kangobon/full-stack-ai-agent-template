@@ -1,0 +1,20 @@
+
+# Service for myapi Backend
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapi-backend
+  namespace: myapi
+  labels:
+    app.kubernetes.io/name: myapi
+    app.kubernetes.io/component: backend
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8000
+      targetPort: 8000
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: myapi
+    app.kubernetes.io/component: backend
